@@ -24,7 +24,8 @@ export type * from './types.ts'
 export { buildTechnical, CxProvider, EmProvider, McpProvider }
 
 /**
- * 「自有 MCP」后面直接接中文会粘成「MCP日线」——英文标签结尾补一个空格。
+ * 标签若以英文/数字结尾，后面直接接中文会粘成「MCP日线」——补一个空格。
+ * 现在是「MCP 工具」这种中文结尾，判不出来也不会粘。
  * 只判末尾字符，不去猜 label 的语言，省得为文案再维护一张表。
  */
 function sepOf(label: string): string {

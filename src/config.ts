@@ -16,9 +16,16 @@
 import { cleanValue, normalizeTransport, safeName as safeServerName } from './mcp-import.ts'
 
 export type SourceId = 'mcp' | 'cx' | 'em'
+/**
+ * 这三个名字说的是「怎么接」，不是「哪家公司」。
+ *
+ * 原先 mcp 叫「自有 MCP」、cx 叫「财信证券」，看起来像两家供应商，
+ * 但用户配的 MCP 往往就是财信自己的 ai-gateway——两条通道打到同一家后端，
+ * 名字却让人以为数据互补。改成按传输方式命名，设置页再补一句「可能同源」。
+ */
 export const SOURCE_LABEL: Record<SourceId, string> = {
-  mcp: '自有 MCP',
-  cx: '财信证券',
+  mcp: 'MCP 工具',
+  cx: '财信网关',
   em: '东财直连',
 }
 

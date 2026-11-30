@@ -1400,8 +1400,8 @@ function MastersTab(props) {
 /* ── 设置 tab ─────────────────────────────────────────────────────────── */
 
 var SOURCE_TEXT = {
-  mcp: { label: '自有 MCP', hint: '你配置的行情 / 财务 / 新闻 / 资讯 MCP 工具' },
-  cx: { label: '财信证券', hint: '财信网关：四张财报 + 研报公告 + 资金分档（日线不含成交量）' },
+  mcp: { label: 'MCP 工具', hint: '你配的 MCP 服务（行情 / 日线 / 财务 / 新闻 / 搜索）' },
+  cx: { label: '财信网关', hint: '财信 HTTP 网关：四张财报 + 研报公告 + 资金分档（日线不含成交量）' },
   em: { label: '东财直连', hint: 'push2 / F10 / 千股千评 / 站内搜索（内置兜底）' },
 }
 
@@ -1533,6 +1533,10 @@ function SettingsTab(props) {
           h('button', { className: 'hl-btn sm', onClick: function () { move(index, 1) }, disabled: index === draft.sourceOrder.length - 1 }, '↓'),
         )
       })),
+      h('p', { className: 'hl-card-sub', style: { marginTop: 10 } },
+        '三个名字说的是「怎么接」，不是「哪家公司」。你配的 MCP 很可能就是财信的 ai-gateway——' +
+        '那样 MCP 与财信网关指向同一后端，同一块数据会重复取，靠前的那个说了算；' +
+        '想验证是否同源，看报告页底部「数据源」一栏各自出现在哪几块即可。'),
     ),
 
     h('div', { className: 'hl-card' },

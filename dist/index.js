@@ -170,8 +170,8 @@ function parseMcpConfig(text3) {
 
 // src/config.ts
 var SOURCE_LABEL = {
-  mcp: "\u81EA\u6709 MCP",
-  cx: "\u8D22\u4FE1\u8BC1\u5238",
+  mcp: "MCP \u5DE5\u5177",
+  cx: "\u8D22\u4FE1\u7F51\u5173",
   em: "\u4E1C\u8D22\u76F4\u8FDE"
 };
 var DEFAULT_SOURCE_ORDER = ["mcp", "cx", "em"];
