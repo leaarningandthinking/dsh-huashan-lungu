@@ -378,7 +378,7 @@ function request(base, path, opts) {
       try {
         json = JSON.parse(text);
       } catch (e) {
-        var error = new Error("\u63A5\u53E3\u672A\u6302\u8F7D");
+        var error = new Error("\u63A5\u53E3\u672A\u6302\u8F7D\uFF08" + (opts.method || "GET") + " " + path + " \u8FD4\u56DE\u7684\u4E0D\u662F JSON\uFF0C\u591A\u534A\u62FF\u5230\u4E86\u524D\u7AEF\u7684 index.html\uFF09");
         error.retryOtherBase = true;
         throw error;
       }
@@ -391,15 +391,39 @@ function request(base, path, opts) {
     });
   });
 }
+var API_RETRY_MAX = 8;
+function isTransient(error) {
+  if (!error) return false;
+  if (error.retryOtherBase) return true;
+  return /Failed to fetch|NetworkError|Load failed|fetch/i.test(String(error.message || ""));
+}
 function api(path, options) {
   var opts = options || {};
-  return request(BASES[baseIndex], path, opts).catch(function(error) {
-    if (error && error.retryOtherBase && baseIndex < BASES.length - 1) {
-      baseIndex += 1;
-      return request(BASES[baseIndex], path, opts);
-    }
-    throw error;
-  });
+  var budget = (opts.method || "GET") === "GET" ? API_RETRY_MAX : 0;
+  var attempt = 0;
+  function once() {
+    return request(BASES[baseIndex], path, opts).catch(function(error) {
+      if (error && error.retryOtherBase && baseIndex < BASES.length - 1) {
+        baseIndex += 1;
+        return request(BASES[baseIndex], path, opts);
+      }
+      throw error;
+    });
+  }
+  function loop() {
+    return once().catch(function(error) {
+      if (attempt >= budget || !isTransient(error)) throw error;
+      attempt += 1;
+      var delay = Math.min(100 * Math.pow(2, attempt - 1), 1e3);
+      return new Promise(function(resolve) {
+        setTimeout(resolve, delay);
+      }).then(function() {
+        baseIndex = 0;
+        return loop();
+      });
+    });
+  }
+  return loop();
 }
 function fmtNum(value, digits) {
   if (value === null || value === void 0 || !isFinite(value)) return "\u2014";

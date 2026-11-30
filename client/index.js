@@ -412,7 +412,7 @@ function request(base, path, opts) {
       } catch (e) {
         // 不是 JSON：说明这条通道根本没挂上（多半返回了前端的 index.html），
         // 交给上层切换通道，而不是把这坨 HTML 当错误弹给用户。
-        var error = new Error('接口未挂载')
+        var error = new Error('接口未挂载（' + (opts.method || 'GET') + ' ' + path + ' 返回的不是 JSON，多半拿到了前端的 index.html）')
         error.retryOtherBase = true
         throw error
       }
@@ -427,15 +427,52 @@ function request(base, path, opts) {
   })
 }
 
+/**
+ * 面板接口的可用时机比前端的挂载晚一步：宿主先把界面渲染出来，
+ * 插件的路由是随后异步注册的。首次打开时抢在注册前请求，拿回来的是前端的
+ * index.html（不是 JSON）→ 报「接口未挂载」。等注册完再点一次重试就好——
+ * 所以这里是时序问题，不该让用户去点重试。
+ *
+ * 只对 GET 重试：POST /analyze 这类重放一次就是重复提交。
+ */
+var API_RETRY_MAX = 8
+
+function isTransient(error) {
+  if (!error) return false
+  if (error.retryOtherBase) return true
+  return /Failed to fetch|NetworkError|Load failed|fetch/i.test(String(error.message || ''))
+}
+
 function api(path, options) {
   var opts = options || {}
-  return request(BASES[baseIndex], path, opts).catch(function (error) {
-    if (error && error.retryOtherBase && baseIndex < BASES.length - 1) {
-      baseIndex += 1
-      return request(BASES[baseIndex], path, opts)
-    }
-    throw error
-  })
+  var budget = (opts.method || 'GET') === 'GET' ? API_RETRY_MAX : 0
+  var attempt = 0
+
+  function once() {
+    return request(BASES[baseIndex], path, opts).catch(function (error) {
+      if (error && error.retryOtherBase && baseIndex < BASES.length - 1) {
+        baseIndex += 1
+        return request(BASES[baseIndex], path, opts)
+      }
+      throw error
+    })
+  }
+
+  function loop() {
+    return once().catch(function (error) {
+      if (attempt >= budget || !isTransient(error)) throw error
+      attempt += 1
+      // 100 → 200 → 400 → 800 → 1000 封顶，8 次累计约 6.3 秒，够覆盖插件激活的窗口
+      var delay = Math.min(100 * Math.pow(2, attempt - 1), 1000)
+      return new Promise(function (resolve) { setTimeout(resolve, delay) }).then(function () {
+        // 通道可能刚挂上：退回第一条通道重新问，别把「上次只有第二条活着」记一辈子
+        baseIndex = 0
+        return loop()
+      })
+    })
+  }
+
+  return loop()
 }
 
 /**
