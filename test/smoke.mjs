@@ -115,15 +115,51 @@ await check('提示词注入被调用（systemPrompt 分区）', () => {
 /* /settings 同时有 GET 与 POST 两条路由。路由表若拿 path 当唯一键，
    后插入的 POST 会把 GET 顶掉，面板「设置」页永远拿到「方法不允许」。
    这条断言就是钉住那个回归的。 */
-await check('同一路径的 GET 与 POST 路由都在表里', async () => {
+await check('同一路径只注册一条路由，方法合并', async () => {
   const settingsRoutes = routes.filter(item => item.path.endsWith('/settings'))
-  assert.ok(settingsRoutes.length === 2, `应有 2 条 /settings，实际 ${settingsRoutes.length}`)
-  const getRoute = settingsRoutes.find(item => item.methods.includes('GET'))
-  assert.ok(getRoute, '缺 GET /settings')
-  const response = await getRoute.fetch(new Request('http://localhost/api/dsh-huashan-lungu/settings'))
+  assert.ok(settingsRoutes.length === 1, `同一路径应只有 1 条（宿主会拒绝重复注册），实际 ${settingsRoutes.length}`)
+  const route = settingsRoutes[0]
+  assert.ok(route.methods.includes('GET') && route.methods.includes('POST'), `方法应含 GET 与 POST，实际 ${route.methods.join(',')}`)
+  const response = await route.fetch(new Request('http://localhost/api/dsh-huashan-lungu/settings'))
   const body = await response.json()
   assert.equal(body.ok, true, JSON.stringify(body).slice(0, 200))
   assert.ok(body.value.effective, '设置里应带生效配置')
+})
+
+await check('短线诊股按规则分层，缺量能不猜', async () => {
+  // 构造一段确定性的日线：60 天缓慢上行，最后一天 100。
+  const close = []
+  for (let i = 0; i < 61; i += 1) close.push(80 + i * 0.33)
+  const series = { date: close.map((_, i) => `2026-09-${String((i % 28) + 1).padStart(2, '0')}`), close, volume: close.map(() => null) }
+  const ma = window => {
+    const slice = close.slice(close.length - window)
+    return slice.reduce((sum, item) => sum + item, 0) / window
+  }
+  const data = {
+    code: '600519',
+    name: '测试股',
+    quote: { code: '600519', name: '测试股', price: close[close.length - 1], changePct: 0.42, open: null, high: null, low: null, prevClose: null, turnover: null, pe: null, pb: null, marketCap: null, industry: null, fetchedAt: '2026-11-30T00:00:00.000Z', source: 'em' },
+    technical: {
+      summary: {
+        lastDate: '2026-11-30', lastClose: close[close.length - 1], changePct5d: 1.2, changePct20d: 3.4,
+        ma5: ma(5), ma20: ma(20), ma60: ma(60), rsi14: 62.5, macdDiff: 1.2, macdDea: 1.0, macdHist: 0.2,
+        latestVolume: null, volumeMa5: null, volumeMa20: null, volumeRatioVs20d: null, trend: '多头排列',
+      },
+      series,
+    },
+    finance: [], sentiment: null, news: [],
+    sources: { quote: 'em', technical: 'em' },
+    warnings: [],
+  }
+  const report = host.buildShortReport(data)
+  assert.equal(report.trend.label, '多头排列', `趋势判定错：${report.trend.label}`)
+  assert.ok(report.stage.posPct > 90, `位置应在区间上沿，实际 ${report.stage.posPct}`)
+  assert.equal(report.volume.available, false, '没有成交量时量能不能声称可用')
+  assert.ok(report.volume.note.includes('不含成交量'), `量能说明未如实：${report.volume.note}`)
+  assert.ok(report.levels.length > 0, '关键价位为空')
+  assert.ok(report.plan.length > 0, '观察计划为空')
+  assert.ok(report.levels.every(item => item.value > 0), '价位出现非正值')
+  assert.ok(report.warnings.some(item => item.includes('量能')), '量能缺失未进 warnings')
 })
 
 const quoteRoute = routes.find(item => item.path.endsWith('/quote'))

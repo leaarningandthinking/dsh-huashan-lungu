@@ -10,6 +10,8 @@
 
 每位角色都跑在宿主自己的大模型上（`ctx.llm`），不额外要 API Key；数据源默认走东财公开接口，也可以换成你自己的 MCP。
 
+另有一条**短线诊股**：选一只票，按固定技术规则算趋势、位置、动量、量能与关键价位，**不走模型**，秒出。它给的是「什么条件出现时该看什么」，不是买卖建议——盯盘时想要的是速度和一致性，模型参与只会让它变慢、还多一层随机性。
+
 ## 装
 
 两条路，任选。
@@ -42,14 +44,18 @@ dsh plugin --profile <profile> add /path/to/项目目录
 | 多代码 | 批量 | `600519 000858 601318` |
 | 代码 + 仓位 | 持仓诊断 | `600519 30% +12` `000858 20% -5` |
 
+面板上直接搜代码或名字（有联想下拉，↑↓ 选、回车确认），选中的标的会列成标签，点 × 移除。
+
 大师可选 1–3 位；不选则由研究经理按分歧点挑。
+
+「大师」页里可以**自定义大师**：填名称、一句话定位、关键术语、核心方法论、必查要点，它就与内置 16 位同台上台辩论（内容进 system prompt）。自定义的存 `$DSH_HOME/huashan-lungu/custom-masters.json`，可编辑可删除，内置那 16 位不许改——它们来自 `assets/masters.md` 原文。
 
 对话里也可以用工具：
 
 - `huashan_status` —— 接入自检：哪个数据源活着、MCP 连没连上、模型可不可用
 - `huashan_analyze` —— 跑完整链路，等报告
 - `huashan_quote` —— 只取数不跑模型，快速看一眼
-- `huashan_masters` —— 16 位大师名录
+- `huashan_masters` —— 16 位大师名录（含自定义）
 
 ## 界面与主题
 
@@ -104,7 +110,7 @@ dsh plugin --profile <profile> add /path/to/项目目录
 
 ```bash
 npm run build   # 宿主 dist/index.js + 客户端 dist/client.js
-npm test        # 冒烟 11 项 + 宿主契约 3 项
+npm test        # 冒烟 12 项 + 宿主契约 4 项
 ```
 
 本地起一个专用 profile 调试（不碰日常用的 desktop）：
@@ -136,6 +142,8 @@ src/
   tools.ts        4 个对话工具
   prompt.ts       系统提示词分区（能力说明 / 论股口径 / 投顾合规）
   parse.ts        单股 / 批量 / 持仓 三种输入识别
+  short.ts        短线诊股：固定规则算趋势/位置/动量/量能/关键价位
+  custom-masters.ts 自定义大师的读写与校验
   settings.ts     面板设置的合并规则（显式改过的优先）
   mcp-mount.ts    MCP 服务挂载与状态翻译成人话
   mcp-import.ts   粘贴配置的清洗（BOM / CRLF / 中文引号 / type 别名）

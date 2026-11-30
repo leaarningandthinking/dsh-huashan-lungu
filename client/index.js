@@ -128,6 +128,27 @@ html[data-hl-theme="dark"] .hl-root{
   background:linear-gradient(160deg,var(--hl-mark-b),var(--hl-mark-a))}
 .hl-chip.on .hl-dot{background:#E8C07A}
 .hl-chip.off{opacity:.42;cursor:not-allowed}
+/* 标的搜索：输入框 + 下拉候选 + 已选标签 */
+.hl-search{position:relative;margin-bottom:8px}
+.hl-suggest{position:absolute;z-index:20;left:0;right:0;top:calc(100% + 4px);max-height:246px;overflow:auto;
+  border-radius:10px;border:1px solid var(--dsw-alias-border-l,#DCE0E6);
+  background:var(--dsw-alias-bg-layer-1,#fff);box-shadow:var(--hl-shadow-hover);padding:4px}
+.hl-suggest-item{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:7px;cursor:pointer;
+  font-size:13px;color:var(--dsw-alias-label-primary,#14161A)}
+.hl-suggest-item:hover,.hl-suggest-item.on{background:var(--hl-inset)}
+.hl-suggest-code{font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary,#8A929E);
+  font-size:12px;min-width:48px}
+.hl-suggest-mkt{margin-left:auto;font-size:11px;color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-suggest-empty{padding:9px;text-align:center;font-size:12.5px;
+  color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-picked{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.hl-picked-item{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 6px 0 10px;
+  border-radius:8px;background:var(--hl-inset);font-size:12.5px;
+  color:var(--dsw-alias-label-primary,#14161A)}
+.hl-picked-item .sub{color:var(--dsw-alias-label-tertiary,#8A929E);font-size:11.5px}
+.hl-picked-item button{border:0;background:transparent;cursor:pointer;padding:0 2px;line-height:1;
+  font-size:14px;color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-picked-item button:hover{color:var(--hl-bad-fg)}
 .hl-dot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-label-tertiary,#C3CCD4);flex:0 0 auto}
 
 .hl-tabs{display:flex;gap:2px;border-bottom:1px solid var(--dsw-alias-border-l,#E4E8ED);margin-bottom:18px}
@@ -158,6 +179,33 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
 .hl-label{display:block;font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8A929E);margin-bottom:5px}
 .hl-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
 .hl-col{flex:1 1 180px;min-width:0}
+.hl-note{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;padding:8px 10px;
+  border-radius:9px;background:var(--hl-inset);font-size:12px}
+/* 短线诊股：信号行 / 价位 / 观察计划 */
+.hl-sig{display:flex;flex-direction:column;gap:1px;margin-top:4px}
+.hl-sig-row{display:flex;align-items:baseline;gap:9px;padding:7px 0;border-bottom:1px solid var(--hl-inset)}
+.hl-sig-row:last-child{border-bottom:0}
+.hl-sig-k{min-width:34px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-sig-v{font-size:12.5px;line-height:1.6;color:var(--dsw-alias-label-primary,#14161A);font-variant-numeric:tabular-nums}
+.hl-levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:6px;margin-top:8px}
+.hl-level{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;min-width:0;
+  background:var(--hl-inset);border-left:3px solid var(--hl-track);font-size:12px;white-space:nowrap}
+.hl-level.support{border-left-color:var(--hl-up)}
+.hl-level.resistance{border-left-color:var(--hl-down)}
+.hl-level-kind{font-size:11px;color:var(--dsw-alias-label-tertiary,#8A929E);flex:0 0 auto;white-space:nowrap}
+.hl-level-name{font-weight:500;color:var(--dsw-alias-label-secondary,#5A6672);flex:0 0 auto;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:96px}
+.hl-level-val{margin-left:auto;font-weight:600;color:var(--dsw-alias-label-primary,#14161A)}
+.hl-level-gap{font-size:11px;color:var(--dsw-alias-label-tertiary,#8A929E);min-width:44px;text-align:right}
+.hl-plans{display:flex;flex-direction:column;gap:7px;margin-top:8px}
+.hl-plan{padding:9px 11px;border-radius:9px;background:var(--hl-inset);
+  border-left:3px solid var(--hl-track);font-size:12.5px}
+.hl-plan.good{border-left-color:var(--hl-up)}
+.hl-plan.warn{border-left-color:var(--hl-warn-line)}
+.hl-plan-when{font-weight:600;margin-bottom:3px;color:var(--dsw-alias-label-primary,#14161A)}
+.hl-plan-then{line-height:1.62;color:var(--dsw-alias-label-secondary,#5A6672)}
+.hl-warn-line{margin-top:10px;padding:8px 11px;border-radius:8px;font-size:12px;line-height:1.6;
+  background:var(--hl-warn-bg);border:1px solid var(--hl-warn-line);color:var(--hl-warn-fg)}
 
 /* ── 进度：左侧状态色条比整块换底色稳得多 ──────────────────────────────── */
 .hl-stages{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px}
@@ -215,9 +263,18 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
 .hl-badge.ok{background:var(--hl-ok-bg);color:var(--hl-ok-fg);border:1px solid var(--hl-ok-line)}
 .hl-badge.bad{background:var(--hl-bad-bg);color:var(--hl-bad-fg);border:1px solid var(--hl-bad-line)}
 .hl-badge.warn{background:var(--hl-warn-bg);color:var(--hl-warn-fg);border:1px solid var(--hl-warn-line)}
+.hl-badge.up{background:rgba(192,57,43,.10);color:var(--hl-up);border:1px solid rgba(192,57,43,.22)}
+.hl-badge.down{background:rgba(31,122,77,.10);color:var(--hl-down);border:1px solid rgba(31,122,77,.22)}
 
 /* ── 状态块 ─────────────────────────────────────────────────────────────── */
 .hl-empty{padding:34px 16px;text-align:center;color:var(--dsw-alias-label-tertiary,#8A929E);font-size:13px}
+.hl-fail{margin:22px auto;max-width:520px;padding:16px 18px;border-radius:12px;
+  background:var(--hl-bad-bg);border:1px solid var(--hl-bad-line);color:var(--hl-bad-fg)}
+.hl-fail-title{font-size:13.5px;font-weight:600;margin-bottom:6px}
+.hl-fail-body{font-size:12.5px;line-height:1.6;font-family:var(--hl-mono,ui-monospace,monospace);
+  word-break:break-all;opacity:.92}
+.hl-fail-hint{font-size:12px;line-height:1.6;margin-top:8px;opacity:.75}
+.hl-fail .hl-btn{margin-top:12px}
 .hl-empty-icon{width:34px;height:34px;margin:0 auto 10px;border-radius:11px;display:flex;
   align-items:center;justify-content:center;background:var(--hl-inset);
   color:var(--dsw-alias-label-tertiary,#8A929E)}
@@ -367,8 +424,23 @@ function api(path, options) {
   })
 }
 
-function fmtTime(iso) {
-  if (!iso) return '—'
+/**
+ * 数字格式化：接口给的是原始浮点（-0.46591899999999997），直接拼进界面会露出浮点尾巴。
+ * 统一按位数截断并去掉无意义的尾零——1500.00 显示成 1500，1.20 显示成 1.2。
+ */
+function fmtNum(value, digits) {
+  if (value === null || value === undefined || !isFinite(value)) return '—'
+  var d = digits === undefined ? 2 : digits
+  return Number(value).toFixed(d).replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1')
+}
+
+function fmtPct(value, digits) {
+  if (value === null || value === undefined || !isFinite(value)) return '—'
+  var text = fmtNum(value, digits === undefined ? 2 : digits)
+  return (value > 0 ? '+' : '') + text + '%'
+}
+
+function fmtTime(iso) {  if (!iso) return '—'
   try {
     return new Date(iso).toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
   } catch (e) {
@@ -604,6 +676,139 @@ function ReportView(props) {
   )
 }
 
+/* ── 标的输入：搜索联想 + 已选标签 ─────────────────────────────────── */
+
+/**
+ * 从输入框文本里认出标的。持仓模式是一行一只（`600519 茅台 30% +5.2`），
+ * 也允许一行写多只（`600519 000858`），所以先按行认领头的代码，再补一遍纯代码 token。
+ */
+function parseSymbols(text) {
+  var out = []
+  var seen = {}
+  function push(code, rest) {
+    if (seen[code]) return
+    seen[code] = true
+    out.push({ code: code, rest: rest || '' })
+  }
+  String(text || '').split(/\n/).forEach(function (line) {
+    var head = line.match(/^\s*(\d{6})\b\s*(.*)$/)
+    if (head) {
+      push(head[1], head[2].trim())
+      line = line.replace(head[0], '')
+    }
+    line.trim().split(/\s+/).forEach(function (token) {
+      if (/^\d{6}$/.test(token)) push(token, '')
+    })
+  })
+  return out
+}
+
+function removeSymbol(text, code) {
+  return String(text || '')
+    .split(/\n/)
+    .filter(function (line) { return line.indexOf(code) < 0 })
+    .join('\n')
+}
+
+function SymbolSearch(props) {
+  var qState = useState('')
+  var q = qState[0]
+  var setQ = qState[1]
+  var hitsState = useState([])
+  var hits = hitsState[0]
+  var setHits = hitsState[1]
+  var openState = useState(false)
+  var open = openState[0]
+  var setOpen = openState[1]
+  var cursorState = useState(0)
+  var cursor = cursorState[0]
+  var setCursor = cursorState[1]
+  var busyState = useState(false)
+  var busy = busyState[0]
+  var setBusy = busyState[1]
+
+  // 输入防抖 220ms：一边打字一边打接口，宿主那边搜索是要走远端的。
+  useEffect(function () {
+    var kw = q.trim()
+    if (kw === '') {
+      setHits([])
+      setBusy(false)
+      return undefined
+    }
+    var alive = true
+    setBusy(true)
+    var timer = setTimeout(function () {
+      api('/search?q=' + encodeURIComponent(kw))
+        .then(function (value) {
+          if (!alive) return
+          setHits(value || [])
+          setCursor(0)
+          setBusy(false)
+        })
+        .catch(function () {
+          if (!alive) return
+          setHits([])
+          setBusy(false)
+        })
+    }, 220)
+    return function () {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [q])
+
+  function pick(hit) {
+    props.onPick(hit)
+    setQ('')
+    setHits([])
+    setOpen(false)
+  }
+
+  return h('div', { className: 'hl-search' },
+    h('input', {
+      className: 'hl-input',
+      value: q,
+      placeholder: '搜代码或名称：600519 / 茅台（↑↓ 选，回车确认）',
+      spellCheck: false,
+      onFocus: function () { setOpen(true) },
+      onBlur: function () { setTimeout(function () { setOpen(false) }, 120) },
+      onChange: function (event) { setQ(event.target.value); setOpen(true) },
+      onKeyDown: function (event) {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault()
+          setCursor(Math.min(cursor + 1, Math.max(hits.length - 1, 0)))
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault()
+          setCursor(Math.max(cursor - 1, 0))
+        } else if (event.key === 'Enter') {
+          if (hits[cursor]) {
+            event.preventDefault()
+            pick(hits[cursor])
+          }
+        } else if (event.key === 'Escape') {
+          setOpen(false)
+        }
+      },
+    }),
+    open && q.trim() !== ''
+      ? h('div', { className: 'hl-suggest' },
+          hits.length === 0
+            ? h('div', { className: 'hl-suggest-empty' }, busy ? '搜索中…' : '没有匹配，试试 6 位代码')
+            : hits.map(function (hit, index) {
+                return h('div', {
+                  key: 'hit-' + hit.code,
+                  className: 'hl-suggest-item' + (index === cursor ? ' on' : ''),
+                  onMouseDown: function (event) { event.preventDefault(); pick(hit) },
+                  onMouseEnter: function () { setCursor(index) },
+                },
+                h('span', { className: 'hl-suggest-code' }, hit.code),
+                h('span', null, hit.name),
+                h('span', { className: 'hl-suggest-mkt' }, hit.market || ''))
+              }))
+      : null,
+  )
+}
+
 function DebateTab(props) {
   var status = props.status
   var form = props.form
@@ -632,13 +837,35 @@ function DebateTab(props) {
     return { map: map, order: order }
   }, [masters])
 
+  /**
+   * 用函数式 setForm：连点两位大师时，两次 click 拿到的是同一份旧 form，
+   * 后一次会把前一次的选择盖掉——表现成「点了没反应 / 只能选一位」。
+   */
   function toggleMaster(slug) {
-    if (selected.indexOf(slug) >= 0) {
-      setForm(Object.assign({}, form, { masters: selected.filter(function (item) { return item !== slug }) }))
-      return
-    }
-    if (selected.length >= MAX_MASTERS) return
-    setForm(Object.assign({}, form, { masters: selected.concat([slug]) }))
+    setForm(function (prev) {
+      var current = prev.masters || []
+      if (current.indexOf(slug) >= 0) {
+        return Object.assign({}, prev, { masters: current.filter(function (item) { return item !== slug }) })
+      }
+      if (current.length >= MAX_MASTERS) return prev
+      return Object.assign({}, prev, { masters: current.concat([slug]) })
+    })
+  }
+
+  var picked = useMemo(function () { return parseSymbols(form.input) }, [form.input])
+
+  function addSymbol(hit) {
+    var line = hit.code + ' ' + hit.name
+    setForm(function (prev) {
+      var current = String(prev.input || '').replace(/\s+$/, '')
+      return Object.assign({}, prev, { input: current === '' ? line : current + '\n' + line })
+    })
+  }
+
+  function removeCode(code) {
+    setForm(function (prev) {
+      return Object.assign({}, prev, { input: removeSymbol(prev.input, code) })
+    })
   }
 
   return h('div', null,
@@ -647,6 +874,7 @@ function DebateTab(props) {
         h('h3', { className: 'hl-card-t' }, '输入标的'),
         h('p', { className: 'hl-card-sub' }, '单股写 600519；多只空格分隔；持仓每行一只，可带占比与浮盈亏'),
       ),
+      h(SymbolSearch, { onPick: addSymbol }),
       h('textarea', {
         className: 'hl-area',
         value: form.input,
@@ -654,6 +882,20 @@ function DebateTab(props) {
         onChange: function (event) { setForm(Object.assign({}, form, { input: event.target.value })) },
         spellCheck: false,
       }),
+      picked.length > 0
+        ? h('div', { className: 'hl-picked' },
+            picked.map(function (item) {
+              return h('span', { key: 'pick-' + item.code, className: 'hl-picked-item' },
+                h('span', null, item.code),
+                item.rest ? h('span', { className: 'sub' }, item.rest) : null,
+                h('button', {
+                  title: '移除',
+                  onClick: function () { removeCode(item.code) },
+                }, '×'))
+            }),
+            h('span', { className: 'hl-mut', style: { fontSize: 11.5, alignSelf: 'center' } },
+              '共 ' + picked.length + ' 只'))
+        : null,
       h('div', { style: { display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' } },
         h('button', {
           className: 'hl-btn primary',
@@ -745,10 +987,133 @@ function TasksTab(props) {
   )
 }
 
+/* ── 短线 tab ─────────────────────────────────────────────────────────── */
+
+var TONE_CLASS = { good: 'ok', warn: 'warn', neutral: '' }
+
+function ShortTab(props) {
+  var data = props.data
+  var busy = props.busy
+  var error = props.error
+  var onPick = props.onPick
+  var onRefresh = props.onRefresh
+  var code = props.code
+
+  return h('div', null,
+    h('div', { className: 'hl-card' },
+      h('div', { className: 'hl-card-h' },
+        h('h3', { className: 'hl-card-t' }, '短线诊股'),
+        h('p', { className: 'hl-card-sub' }, '按固定技术规则看趋势、位置、动量、量能与关键价位，不走大模型，秒出'),
+      ),
+      h(SymbolSearch, {
+        onPick: function (hit) { onPick(hit) },
+      }),
+      h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 } },
+        code ? h('span', { className: 'hl-mono hl-mut', style: { fontSize: 12.5 } }, '当前：' + code) : null,
+        h('button', { className: 'hl-btn sm', disabled: !code || busy, onClick: onRefresh }, busy ? '计算中…' : '重新计算'),
+        h('span', { className: 'hl-mut', style: { fontSize: 11.5 } }, '只给观察条件，不构成买卖建议'),
+      ),
+      error ? h('div', { className: 'hl-err' }, error) : null,
+    ),
+
+    data
+      ? h('div', { className: 'hl-card' },
+          h('div', { className: 'hl-card-h' },
+            h('h3', { className: 'hl-card-t' }, data.name + ' ' + data.code),
+            h('span', { className: 'hl-badge ' + (data.changePct === null ? '' : data.changePct >= 0 ? 'up' : 'down') },
+              data.price === null ? '价格缺失' : fmtNum(data.price) + '　' + (data.changePct === null ? '—' : fmtPct(data.changePct))),
+            h('span', { className: 'hl-mut', style: { marginLeft: 'auto', fontSize: 11.5 } }, '日线截至 ' + (data.asOf || '—')),
+          ),
+          data.priceNote ? h('div', { className: 'hl-warn-line' }, data.priceNote) : null,
+
+          h('div', { className: 'hl-sig' },
+            [['趋势', data.trend.label, data.trend.detail, data.trend.tone],
+              ['位置', data.stage.label, data.stage.detail, data.stage.tone],
+              ['动量', data.momentum.rsiLabel + ' / ' + data.momentum.macdLabel, data.momentum.detail, data.momentum.rsi14 !== null && data.momentum.rsi14 >= 70 ? 'warn' : 'neutral'],
+              ['量能', data.volume.label, data.volume.note, data.volume.available ? 'neutral' : 'warn']].map(function (row) {
+              return h('div', { key: 'sig-' + row[0], className: 'hl-sig-row' },
+                h('span', { className: 'hl-sig-k' }, row[0]),
+                h('span', { className: 'hl-badge ' + (TONE_CLASS[row[3]] || '') }, row[1]),
+                h('span', { className: 'hl-sig-v' }, row[2]),
+              )
+            }),
+          ),
+
+          data.levels.length > 0
+            ? h('div', null,
+                h('div', { className: 'hl-divider' }),
+                h('span', { className: 'hl-label' }, '关键价位'),
+                h('div', { className: 'hl-levels' }, data.levels.map(function (level, index) {
+                  var gap = data.price && level.value ? ((level.value - data.price) / data.price) * 100 : null
+                  return h('div', { key: 'lv-' + index, className: 'hl-level ' + level.kind },
+                    h('span', { className: 'hl-level-kind' }, level.kind === 'support' ? '支撑' : level.kind === 'resistance' ? '压力' : '参考'),
+                    h('span', { className: 'hl-level-name' }, level.label),
+                    h('span', { className: 'hl-level-val hl-mono' }, fmtNum(level.value)),
+                    gap === null ? null : h('span', { className: 'hl-level-gap' }, fmtPct(gap)),
+                  )
+                })),
+              )
+            : null,
+
+          data.plan.length > 0
+            ? h('div', null,
+                h('div', { className: 'hl-divider' }),
+                h('span', { className: 'hl-label' }, '观察计划（条件 → 看什么）'),
+                h('div', { className: 'hl-plans' }, data.plan.map(function (item, index) {
+                  return h('div', { key: 'plan-' + index, className: 'hl-plan ' + item.tone },
+                    h('div', { className: 'hl-plan-when' }, item.when),
+                    h('div', { className: 'hl-plan-then' }, item.then))
+                })),
+              )
+            : null,
+
+          data.warnings.length > 0
+            ? h('div', { className: 'hl-warn-line', style: { marginTop: 12 } }, data.warnings.join('；'))
+            : null,
+
+          h('div', { className: 'hl-mut', style: { fontSize: 11.5, marginTop: 10 } },
+            '数据源 ' + Object.keys(data.sources || {}).map(function (key) { return key + '=' + data.sources[key] }).join('　') +
+            '；生成于 ' + fmtTime(data.generatedAt)),
+        )
+      : busy
+        ? h('div', { className: 'hl-empty' }, '正在按规则计算…')
+        : h('div', { className: 'hl-empty' }, '上面搜一只票，结果会按趋势、位置、动量、量能、关键价位分层展示。'),
+  )
+}
+
+
 /* ── 大师 tab ─────────────────────────────────────────────────────────── */
+
+/**
+ * 加载失败要说话。
+ *
+ * 之前这里 `.catch(function () {})` 把错误吞了，接口一挂就永远停在「加载中…」——
+ * 用户只能看到转圈，分不清是慢、是空、还是根本没通。这类沉默失败最难排查。
+ */
+function LoadFail(props) {
+  return h('div', { className: 'hl-fail' },
+    h('div', { className: 'hl-fail-title' }, props.what + '没加载出来'),
+    h('div', { className: 'hl-fail-body' }, props.error || '接口没有返回'),
+    props.hint ? h('div', { className: 'hl-fail-hint' }, props.hint) : null,
+    props.onRetry
+      ? h('button', { className: 'hl-btn sm', onClick: props.onRetry }, '重试')
+      : null,
+  )
+}
 
 function MastersTab(props) {
   var masters = props.masters || []
+  var reload = props.onRetry
+  var formState = useState(null)
+  var form = formState[0]
+  var setForm = formState[1]
+  var msgState = useState('')
+  var msg = msgState[0]
+  var setMsg = msgState[1]
+  var busyState = useState(false)
+  var busy = busyState[0]
+  var setBusy = busyState[1]
+
   var bySchool = useMemo(function () {
     var map = {}
     var order = []
@@ -762,10 +1127,155 @@ function MastersTab(props) {
     return { map: map, order: order }
   }, [masters])
 
-  if (masters.length === 0) return h('div', { className: 'hl-empty' }, '大师名录加载中…')
+  function blank() {
+    return {
+      slug: '', name: '', tagline: '', aliases: '', keywords: '',
+      methodology: '', checkpoints: '', persona: '', schoolLabel: '',
+    }
+  }
+
+  function toForm(master) {
+    var detail = master.customDetail || {}
+    function join(list) { return (list || []).join('，') }
+    return {
+      slug: master.slug,
+      name: master.name || '',
+      tagline: detail.tagline || '',
+      aliases: join((detail.aliases || []).filter(function (item) { return item !== master.name })),
+      keywords: join(detail.keywords),
+      methodology: detail.methodology || '',
+      checkpoints: (detail.checkpoints || []).join('\n'),
+      persona: detail.persona || '',
+      schoolLabel: detail.schoolLabel || '',
+    }
+  }
+
+  function split(text) {
+    return String(text || '').split(/[,，、\s]+/).map(function (item) { return item.trim() }).filter(Boolean)
+  }
+
+  function submit() {
+    if (form.name.trim() === '') { setMsg('先填个名字'); return }
+    if (form.methodology.trim() === '' && form.persona.trim() === '') {
+      setMsg('方法论和人格描述至少填一个，否则上台只能讲套话')
+      return
+    }
+    setBusy(true)
+    setMsg('')
+    var payload = {
+      slug: form.slug || undefined,
+      name: form.name.trim(),
+      tagline: form.tagline.trim(),
+      aliases: split(form.aliases),
+      keywords: split(form.keywords),
+      methodology: form.methodology.trim(),
+      persona: form.persona.trim(),
+      checkpoints: String(form.checkpoints || '').split('\n').map(function (line) { return line.trim() }).filter(Boolean),
+      schoolLabel: form.schoolLabel.trim(),
+    }
+    api('/masters', { method: 'POST', body: payload })
+      .then(function () {
+        setBusy(false)
+        setForm(null)
+        setMsg('已保存')
+        if (reload) reload()
+      })
+      .catch(function (error) {
+        setBusy(false)
+        setMsg(error.message || '保存失败')
+      })
+  }
+
+  function remove(slug) {
+    setBusy(true)
+    api('/masters?slug=' + encodeURIComponent(slug), { method: 'DELETE' })
+      .then(function () { setBusy(false); setMsg('已删除'); if (reload) reload() })
+      .catch(function (error) { setBusy(false); setMsg(error.message || '删除失败') })
+  }
+
+  if (masters.length === 0 && props.error) {
+    return h(LoadFail, {
+      what: '大师名录',
+      error: props.error,
+      hint: '名单是插件自带的静态数据，取不到说明面板接口没挂上。切一下「设置」再回来，或重启客户端。',
+      onRetry: props.onRetry,
+    })
+  }
+
+  var editor = form
+    ? h('div', { className: 'hl-card' },
+        h('div', { className: 'hl-card-h' },
+          h('h3', { className: 'hl-card-t' }, form.slug ? '编辑自定义大师' : '新建自定义大师'),
+          h('span', { className: 'hl-mut', style: { fontSize: 11.5, marginLeft: 'auto' } },
+            '它与内置 16 位同台辩论，内容进 system prompt'),
+        ),
+        h('div', { className: 'hl-grid2' },
+          h('div', { className: 'hl-col' },
+            h('span', { className: 'hl-label' }, '名称（必填）'),
+            h('input', { className: 'hl-input', value: form.name, placeholder: '例：我的老师', onChange: function (event) { setForm(Object.assign({}, form, { name: event.target.value })) } }),
+          ),
+          h('div', { className: 'hl-col' },
+            h('span', { className: 'hl-label' }, '一句话定位'),
+            h('input', { className: 'hl-input', value: form.tagline, placeholder: '例：只看现金流与分红的老派选手', onChange: function (event) { setForm(Object.assign({}, form, { tagline: event.target.value })) } }),
+          ),
+          h('div', { className: 'hl-col' },
+            h('span', { className: 'hl-label' }, '别称（逗号分隔）'),
+            h('input', { className: 'hl-input', value: form.aliases, placeholder: '例：老王，王老师', onChange: function (event) { setForm(Object.assign({}, form, { aliases: event.target.value })) } }),
+          ),
+          h('div', { className: 'hl-col' },
+            h('span', { className: 'hl-label' }, '关键术语（逗号分隔，最多 8 个）'),
+            h('input', { className: 'hl-input', value: form.keywords, placeholder: '例：自由现金流，分红率', onChange: function (event) { setForm(Object.assign({}, form, { keywords: event.target.value })) } }),
+          ),
+        ),
+        h('span', { className: 'hl-label' }, '核心方法论（辩论时它必须忠于这段）'),
+        h('textarea', {
+          className: 'hl-area',
+          rows: 5,
+          style: { resize: 'vertical' },
+          value: form.methodology,
+          placeholder: '例：只买经营现金流常年为正、分红连续五年不低于净利润 30% 的公司；不看故事，只看账。',
+          onChange: function (event) { setForm(Object.assign({}, form, { methodology: event.target.value })) },
+        }),
+        h('span', { className: 'hl-label' }, '分析必查（每行一条，最多 10 条）'),
+        h('textarea', {
+          className: 'hl-area',
+          rows: 4,
+          style: { resize: 'vertical' },
+          value: form.checkpoints,
+          placeholder: '经营现金流是否覆盖净利润\n分红是否连续五年\n有息负债是否在下降',
+          onChange: function (event) { setForm(Object.assign({}, form, { checkpoints: event.target.value })) },
+        }),
+        h('span', { className: 'hl-label' }, '人格 / 输出风格（可选，补充语气与立场）'),
+        h('textarea', {
+          className: 'hl-area',
+          rows: 3,
+          style: { resize: 'vertical' },
+          value: form.persona,
+          placeholder: '例：讲话慢、爱举例子，讨厌概念炒作，遇到高估值会直接说「这不是我的菜」。',
+          onChange: function (event) { setForm(Object.assign({}, form, { persona: event.target.value })) },
+        }),
+        h('div', { style: { display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' } },
+          h('button', { className: 'hl-btn primary', disabled: busy, onClick: submit }, busy ? '保存中…' : '保存'),
+          h('button', { className: 'hl-btn', onClick: function () { setForm(null); setMsg('') } }, '取消'),
+          msg ? h('span', { className: 'hl-mut', style: { fontSize: 12 } }, msg) : null,
+        ),
+      )
+    : null
+
   return h('div', null,
-    h('p', { className: 'hl-card-sub', style: { marginBottom: 12 } },
-      '每位大师的方法论、术语与必查要点都来自项目内的 masters.md 原文，不做改写——改成通用术语，辩论就退化成四个语气不同的分析师。'),
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' } },
+      h('p', { className: 'hl-card-sub', style: { margin: 0, flex: '1 1 320px' } },
+        '内置 16 位的方法论、术语与必查要点都来自项目内的 masters.md 原文，不做改写；自定义大师按同一结构上台。'),
+      h('button', { className: 'hl-btn sm primary', onClick: function () { setForm(blank()); setMsg('') } }, '+ 新建大师'),
+      msg && !form ? h('span', { className: 'hl-mut', style: { fontSize: 12 } }, msg) : null,
+    ),
+
+    editor,
+
+    masters.length === 0 && !props.error
+      ? h('div', { className: 'hl-empty' }, '大师名录加载中…')
+      : null,
+
     bySchool.order.map(function (school) {
       return h('div', { key: 'm-school-' + school, style: { marginBottom: 14 } },
         h('div', { className: 'hl-school' }, school),
@@ -774,6 +1284,9 @@ function MastersTab(props) {
             h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 6 } },
               h('span', { style: { fontWeight: 600, fontSize: 13 } }, master.name),
               h('span', { className: 'hl-mono hl-mut' }, master.slug),
+              master.custom
+                ? h('span', { className: 'hl-badge', style: { marginLeft: 'auto' } }, '自定义')
+                : null,
             ),
             master.tagline ? h('div', { className: 'hl-mut', style: { fontSize: 12, marginTop: 2 } }, master.tagline) : null,
             (master.keywords || []).length > 0
@@ -782,12 +1295,19 @@ function MastersTab(props) {
                     return h('span', { key: master.slug + '-' + keyword, className: 'hl-badge' }, keyword)
                   }))
               : null,
+            master.custom
+              ? h('div', { style: { display: 'flex', gap: 6, marginTop: 8 } },
+                  h('button', { className: 'hl-btn sm', onClick: function () { setForm(toForm(master)); setMsg('') } }, '编辑'),
+                  h('button', { className: 'hl-btn sm danger', disabled: busy, onClick: function () { remove(master.slug) } }, '删除'),
+                )
+              : null,
           )
         })),
       )
     }),
   )
 }
+
 
 /* ── 设置 tab ─────────────────────────────────────────────────────────── */
 
@@ -846,7 +1366,17 @@ function SettingsTab(props) {
     })
   }, [settings, draft])
 
-  if (!settings) return h('div', { className: 'hl-empty' }, '设置加载中…')
+  if (!settings) {
+    if (props.error) {
+      return h(LoadFail, {
+        what: '设置',
+        error: props.error,
+        hint: '面板接口按 /api/dsh-huashan-lungu/* 取数（备用 /hl/api/*）。两条都失败通常是插件这次没激活，重启客户端即可；若仍失败，把这段错误发出来。',
+        onRetry: props.onRetry,
+      })
+    }
+    return h('div', { className: 'hl-empty' }, '设置加载中…')
+  }
   if (!draft) return h('div', { className: 'hl-empty' }, '设置加载中…')
 
   var resolved = settings.resolvedTools || {}
@@ -965,27 +1495,46 @@ function SettingsTab(props) {
                   h('input', { className: 'hl-input hl-mono', value: server.apiKeyRef, placeholder: 'HUASHAN_MCP_KEY', onChange: function (event) { updateServer(index, { apiKeyRef: event.target.value }) } }),
                 ),
               ),
-              server.apiKeyRef
-                ? h('div', { style: { display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' } },
-                    h('input', {
-                      className: 'hl-input hl-mono',
-                      type: 'password',
-                      placeholder: '填密钥后点「保存密钥」',
-                      onKeyDown: function (event) {
-                        if (event.key === 'Enter') saveKey(server.apiKeyRef, event.target.value, event.target)
-                      },
-                    }),
-                    h('button', {
-                      className: 'hl-btn sm',
-                      onClick: function (event) {
-                        var input = event.currentTarget.parentNode.querySelector('input')
-                        saveKey(server.apiKeyRef, input.value, input)
-                      },
-                    }, '保存密钥'),
-                  )
-                : null,
+              // 密钥入口始终显示：之前只在填了「密钥引用名」时才出现，
+              // 从别的客户端整段粘进来的配置常常没这个字段，用户就找不到填 key 的地方。
+              h('div', { style: { display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                h('input', {
+                  className: 'hl-input hl-mono',
+                  style: { flex: '1 1 260px' },
+                  type: 'password',
+                  placeholder: server.apiKeyRef
+                    ? '填密钥后点「保存密钥」（写入凭证库，不进配置文件）'
+                    : '先在上面填「密钥引用名」，再回来填密钥',
+                  disabled: !server.apiKeyRef,
+                  onKeyDown: function (event) {
+                    if (event.key === 'Enter' && server.apiKeyRef) saveKey(server.apiKeyRef, event.target.value, event.target)
+                  },
+                }),
+                h('button', {
+                  className: 'hl-btn sm',
+                  disabled: !server.apiKeyRef,
+                  onClick: function (event) {
+                    var input = event.currentTarget.parentNode.querySelector('input')
+                    saveKey(server.apiKeyRef, input.value, input)
+                  },
+                }, '保存密钥'),
+                probe && probe.hasHeaders
+                  ? h('span', { className: 'hl-badge ok' }, '鉴权头已随配置带入')
+                  : null,
+              ),
             )
           }),
+
+      (status && status.mcp && status.mcp.keys || []).length > 0
+        ? h('div', { className: 'hl-note' },
+            h('span', { className: 'hl-label', style: { marginRight: 6 } }, '密钥来源'),
+            (status.mcp.keys || []).map(function (item) {
+              return h('span', { key: 'key-' + item.ref, className: 'hl-badge ' + (item.configured ? 'ok' : 'warn'), style: { marginRight: 6 } },
+                item.ref + ' · ' + item.source)
+            }),
+            h('span', { className: 'hl-mut', style: { fontSize: 11.5 } },
+              '「随配置头注入」表示 key 直接写在服务的 headers 里，插件不再单独存一份。'))
+        : null,
 
       h('div', { style: { display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' } },
         h('button', { className: 'hl-btn sm', onClick: addServer }, '+ 添加服务'),
@@ -1169,6 +1718,14 @@ function Workbench() {
   var settings = settingsState[0]
   var setSettings = settingsState[1]
 
+  var settingsErrState = useState('')
+  var settingsErr = settingsErrState[0]
+  var setSettingsErr = settingsErrState[1]
+
+  var mastersErrState = useState('')
+  var mastersErr = mastersErrState[0]
+  var setMastersErr = mastersErrState[1]
+
   var savingState = useState(false)
   var saving = savingState[0]
   var setSaving = savingState[1]
@@ -1176,6 +1733,20 @@ function Workbench() {
   var mcpTestState = useState('')
   var mcpTest = mcpTestState[0]
   var setMcpTest = mcpTestState[1]
+
+  // 短线诊股：独立于论股链路，选票即算，结果不进任务列表。
+  var shortCodeState = useState('')
+  var shortCode = shortCodeState[0]
+  var setShortCode = shortCodeState[1]
+  var shortDataState = useState(null)
+  var shortData = shortDataState[0]
+  var setShortData = shortDataState[1]
+  var shortBusyState = useState(false)
+  var shortBusy = shortBusyState[0]
+  var setShortBusy = shortBusyState[1]
+  var shortErrState = useState('')
+  var shortErr = shortErrState[0]
+  var setShortErr = shortErrState[1]
 
   var tasksState = useState({ loading: false })
   var tasksLoading = tasksState[0].loading
@@ -1188,7 +1759,17 @@ function Workbench() {
   }, [])
 
   var loadSettings = useCallback(function () {
-    api('/settings').then(setSettings).catch(function () {})
+    setSettingsErr('')
+    api('/settings')
+      .then(function (value) { setSettings(value); setSettingsErr('') })
+      .catch(function (err) { setSettingsErr(err && err.message ? err.message : String(err)) })
+  }, [])
+
+  var loadMasters = useCallback(function () {
+    setMastersErr('')
+    api('/masters')
+      .then(function (value) { setMasters(value || []); setMastersErr('') })
+      .catch(function (err) { setMastersErr(err && err.message ? err.message : String(err)) })
   }, [])
 
   var loadRuns = useCallback(function () {
@@ -1204,7 +1785,7 @@ function Workbench() {
     watchTheme()
     loadStatus()
     loadSettings()
-    api('/masters').then(function (value) { setMasters(value || []) }).catch(function () {})
+    loadMasters()
     loadRuns()
   }, [])
 
@@ -1233,6 +1814,16 @@ function Workbench() {
       }
     }
   }, [activeRun && activeRun.id, activeRun && activeRun.status])
+
+  function loadShort(code) {
+    if (!code) return
+    setShortErr('')
+    setShortBusy(true)
+    setShortCode(code)
+    api('/short?code=' + encodeURIComponent(code))
+      .then(function (value) { setShortBusy(false); setShortData(value) })
+      .catch(function (err) { setShortBusy(false); setShortErr(err && err.message ? err.message : String(err)) })
+  }
 
   function start() {
     setError('')
@@ -1380,6 +1971,7 @@ function Workbench() {
 
       h('div', { className: 'hl-tabs' }, [
         ['debate', '论股'],
+        ['short', '短线'],
         ['tasks', '任务'],
         ['masters', '大师'],
         ['settings', '设置'],
@@ -1406,6 +1998,17 @@ function Workbench() {
           })
         : null,
 
+      tab === 'short'
+        ? h(ShortTab, {
+            data: shortData,
+            busy: shortBusy,
+            error: shortErr,
+            code: shortCode,
+            onPick: function (hit) { loadShort(hit.code) },
+            onRefresh: function () { loadShort(shortCode) },
+          })
+        : null,
+
       tab === 'tasks'
         ? h(TasksTab, {
             runs: runs,
@@ -1417,13 +2020,15 @@ function Workbench() {
           })
         : null,
 
-      tab === 'masters' ? h(MastersTab, { masters: masters }) : null,
+      tab === 'masters' ? h(MastersTab, { masters: masters, error: mastersErr, onRetry: loadMasters }) : null,
 
       tab === 'settings'
         ? h(SettingsTab, {
             status: status,
             settings: settings,
             saving: saving,
+            error: settingsErr,
+            onRetry: loadSettings,
             onReload: loadSettings,
             onSave: saveSettings,
             onSaveKey: saveKey,

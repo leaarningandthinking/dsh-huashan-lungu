@@ -29,6 +29,8 @@ import { guessTool, SOURCE_LABEL, type McpToolMap, type SourceId } from './confi
 import { cleanValue, parseMcpConfig } from './mcp-import.ts'
 import { describeStatus, probeCredential, readStatus, restartServers, saveCredential } from './mcp-mount.ts'
 import { listMasters } from './prompts/masters.ts'
+import { deleteCustomMaster, saveCustomMaster } from './custom-masters.ts'
+import { buildShortReport } from './short.ts'
 import { parseInput } from './parse.ts'
 import type { Runtime } from './runtime.ts'
 import type { UserSettings } from './settings.ts'
@@ -109,11 +111,56 @@ function tryFetchTransport(ctx: Context, routes: FetchRoute[]): boolean {
   const fetchObj = connection?.fetch
   const register = fetchObj?.register?.bind(fetchObj)
   if (typeof register !== 'function') return false
-  for (const route of routes) {
+  const collapsed = collapseRoutes(routes)
+  for (const route of collapsed) {
     ctx.effect(() => register(route), `huashan-lungu: route ${route.path} ${route.methods.join(',')}`)
   }
-  console.info(`${TAG} 面板接口已就绪（connection.fetch）：${BASE}/*`)
+  console.info(`${TAG} 面板接口已就绪（connection.fetch）：${BASE}/* ${collapsed.length} 条`)
   return true
+}
+
+/**
+ * 同一个 path 只能注册一次。
+ *
+ * 桌面客户端的 connection 是严格实现：第二次注册同一路径直接抛
+ * `exact Fetch route "…/settings" is already registered`，而这条错误是抛在
+ * 循环里的——插件 apply 整体失败，面板上所有接口一起消失，表现成「设置加载中…」
+ * 永远转圈。web profile 曾经宽松，所以本地验不出来。
+ *
+ * 现在按 path 合并：methods 取并集，fetch 里按方法分发，一条路由带多个方法。
+ */
+function collapseRoutes(routes: FetchRoute[]): FetchRoute[] {
+  const byPath = new Map<string, FetchRoute[]>()
+  for (const route of routes) {
+    const list = byPath.get(route.path)
+    if (list) list.push(route)
+    else byPath.set(route.path, [route])
+  }
+  const out: FetchRoute[] = []
+  for (const [path, group] of byPath) {
+    if (group.length === 1) {
+      out.push(group[0])
+      continue
+    }
+    const methods = [...new Set(group.flatMap(route => route.methods))]
+    out.push({
+      path,
+      methods,
+      requestBody: group.map(route => route.requestBody).join(' | '),
+      fetch: async (request) => {
+        const method = request.method.toUpperCase()
+        const hit = group.find(route => route.methods.includes(method))
+        if (!hit) {
+          return Response.json(
+            { ok: false, error: `方法不允许：${method} ${path}` },
+            { status: 405, headers: { ...NO_STORE, allow: methods.join(', ') } },
+          )
+        }
+        return hit.fetch(request)
+      },
+    })
+  }
+  return out
 }
 
 interface NodeRequest {
@@ -253,7 +300,9 @@ function readNodeBody(req: NodeRequest): Promise<string> {
 /* ── 路由表 ─────────────────────────────────────────────────────────────── */
 
 function buildRoutes(runtime: Runtime): FetchRoute[] {
-  return [
+  // 同一 path 的多个方法在这里就合并掉：宿主只允许一条路由占一个路径，
+  // 分成两条会在注册第二条时抛错，进而把整块接口一起带下去。
+  return collapseRoutes([
     {
       path: `${BASE}/status`,
       methods: ['GET'],
@@ -354,6 +403,23 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
       },
     },
     {
+      path: `${BASE}/short`,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const code = query(request, 'code')
+          if (code === undefined) return bad('缺少 code')
+          if (!/^\d{6}$/.test(code)) return bad('code 必须是 6 位 A 股代码')
+          // 短线只需要行情 + 日线：不取新闻与财务，别为了一张观察卡去拉四块数据。
+          const data = await runtime.registry.collect(code, { days: 90, newsLimit: 0, skip: ['finance', 'news', 'sentiment'] })
+          return ok(buildShortReport(data))
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
       path: `${BASE}/search`,
       methods: ['GET'],
       requestBody: 'buffered',
@@ -374,6 +440,32 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
       fetch: async () => {
         try {
           return ok(listMasters())
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      // 与 GET /masters 同路径，collapseRoutes 会把方法并成一条；
+      // 宿主拒绝「同路径注册两次」，拆开写会把整块接口一起带下去。
+      path: `${BASE}/masters`,
+      methods: ['POST', 'DELETE'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          if (request.method === 'DELETE') {
+            const slug = query(request, 'slug') ?? ''
+            if (slug === '') return bad('缺少 slug')
+            const result = await deleteCustomMaster(slug)
+            if (!result.ok) return bad('没找到这位大师（内置的不能删）', 404)
+            return ok({ deleted: slug, total: result.total })
+          }
+          const payload = await readBody(request)
+          const slug = typeof payload.slug === 'string' ? payload.slug.trim() : ''
+          const result = await saveCustomMaster(payload, slug)
+          if (!result.ok) return bad(result.error)
+          console.info(`${TAG} 自定义大师已保存：${result.value.name}（共 ${result.total} 位）`)
+          return ok(result.value)
         } catch (error) {
           return fail(error)
         }
@@ -573,7 +665,7 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
         }
       },
     },
-  ]
+  ])
 }
 
 /* ── 状态汇总 ───────────────────────────────────────────────────────────── */

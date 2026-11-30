@@ -98,6 +98,40 @@ await check('systemPrompt 分区被真实子系统接受', async () => {
   assert.ok(sections.includes('huashan-lungu:guide'), `分区未注入，实际 ${sections.join(',')}`)
 })
 
+/**
+ * 桌面客户端的 connection 是严格实现：同一个精确路径注册第二次直接抛错，
+ * 而错误抛在注册循环里，会把整块面板接口一起带下去——面板上就永远「加载中」。
+ * web profile 里 connection 不可见（插件走 webServer 前缀），所以本地跑起来是好的，
+ * 只有这条测试能替代真机复现这个约束。
+ */
+await check('严格 connection 下同一路径不会重复注册', async () => {
+  const seen = new Set()
+  class StrictConnection extends Service {
+    constructor(ctx) {
+      super(ctx, 'connection')
+      this.fetch = {
+        register: route => {
+          if (seen.has(route.path)) throw new Error(`exact Fetch route "${route.path}" is already registered`)
+          seen.add(route.path)
+          return () => seen.delete(route.path)
+        },
+      }
+    }
+  }
+
+  const app = new Context()
+  app.plugin(FakeSystemPrompt)
+  app.plugin(ToolsService)
+  app.plugin(StrictConnection)
+  await app.plugin(plugin, { sourceOrder: ['em'] })
+  await new Promise(resolve => setTimeout(resolve, 400))
+
+  assert.ok(seen.has('/api/dsh-huashan-lungu/settings'), `设置路由未注册，已注册 ${seen.size} 条`)
+  assert.ok(seen.has('/api/dsh-huashan-lungu/masters'), '大师路由未注册')
+  const settings = [...seen].filter(path => path.endsWith('/settings'))
+  assert.equal(settings.length, 1, `同一路径只应注册一次，实际 ${settings.length}`)
+})
+
 const failed = results.filter(item => !item.ok)
 for (const item of results) {
   console.log(`${item.ok ? '✓' : '✗'} ${item.name}${item.ok ? '' : `\n    ${item.error}`}`)

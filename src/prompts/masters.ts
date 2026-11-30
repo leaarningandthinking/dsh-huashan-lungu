@@ -12,8 +12,9 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { dshHome } from '../store.ts'
 
-export type MasterSchool = 'huaren' | 'western' | 'technical'
+export type MasterSchool = 'huaren' | 'western' | 'technical' | 'custom'
 
 export interface MasterMeta {
   slug: string
@@ -28,6 +29,7 @@ const SCHOOL_LABEL: Record<MasterSchool, string> = {
   huaren: '华人五绝',
   western: '欧美七雄',
   technical: '技术四杰',
+  custom: '自定义',
 }
 
 function meta(
@@ -60,13 +62,66 @@ export const MASTERS: MasterMeta[] = [
   meta('livermore', '杰西·利弗莫尔', 'technical', 16, ['杰西-利弗莫尔', '利弗莫尔']),
 ]
 
+/**
+ * 自定义大师：用户按模板自己加的人。
+ *
+ * 存在 $DSH_HOME/huashan-lungu/custom-masters.json，与内置 16 位同构：
+ * 只要能给出「方法论 + 必查要点」，它就能像内置大师一样上台辩论。
+ * 不改 assets/masters.md——那份原文是随包发布的只读素材。
+ */
+export interface CustomMaster {
+  slug: string
+  name: string
+  aliases?: string[]
+  tagline?: string
+  keywords?: string[]
+  methodology?: string
+  checkpoints?: string[]
+  persona?: string
+  schoolLabel?: string
+}
+
+export function customMastersPath(): string {
+  return join(dshHome(), 'huashan-lungu', 'custom-masters.json')
+}
+
+export function loadCustomMasters(): CustomMaster[] {
+  try {
+    const raw = readFileSync(customMastersPath(), 'utf8')
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((item): item is CustomMaster => Boolean(item) && typeof item === 'object')
+      .filter(item => typeof item.slug === 'string' && item.slug !== '' && typeof item.name === 'string')
+  } catch {
+    // 文件不存在、JSON 坏了都不该影响内置 16 位——刷新面板时会看到「0 位自定义」。
+    return []
+  }
+}
+
+function customMetas(): MasterMeta[] {
+  return loadCustomMasters().map((item, index) => ({
+    slug: item.slug,
+    name: item.name,
+    aliases: [item.name, ...(item.aliases ?? [])].filter(Boolean),
+    school: 'custom' as const,
+    schoolLabel: item.schoolLabel && item.schoolLabel.trim() !== '' ? item.schoolLabel.trim() : SCHOOL_LABEL.custom,
+    sort: 100 + index,
+  }))
+}
+
+/** 内置 + 自定义，取用顺序统一走这里。 */
+function allMetas(): MasterMeta[] {
+  return [...MASTERS, ...customMetas()]
+}
+
 export function getMeta(slug: string): MasterMeta | undefined {
-  return MASTERS.find(item => item.slug === slug)
+  return allMetas().find(item => item.slug === slug)
 }
 
 export function findMetaByName(name: string): MasterMeta | undefined {
   const target = name.trim()
-  return MASTERS.find(item => item.aliases.includes(target) || item.name === target)
+  return allMetas().find(item => item.aliases.includes(target) || item.name === target)
 }
 
 export interface MasterSection {
@@ -159,11 +214,28 @@ export function loadSections(): Map<string, MasterSection> {
   return map
 }
 
+/** 把自定义大师的记录翻译成与内置大师同构的 section，好让下面那段 prompt 拼接原样复用。 */
+function customSection(slug: string): MasterSection | undefined {
+  const record = loadCustomMasters().find(item => item.slug === slug)
+  if (!record) return undefined
+  return {
+    slug: record.slug,
+    name: record.name,
+    tagline: record.tagline ?? '',
+    methodology: record.methodology?.trim() || record.persona?.trim() || '（用户未填方法论）',
+    keywords: (record.keywords ?? []).filter(Boolean),
+    quotes: [],
+    checkpoints: (record.checkpoints ?? []).filter(Boolean),
+    typicalCritique: '',
+    outputStyle: record.persona?.trim() || '',
+  }
+}
+
 /** 给一位大师生成完整 system prompt（对应 masters_persona.py）。 */
 export function buildMasterSystemPrompt(slug: string): string {
   const metaRow = getMeta(slug)
   if (!metaRow) throw new Error(`未知的大师 slug：${slug}`)
-  const section = loadSections().get(slug)
+  const section = loadSections().get(slug) ?? customSection(slug)
 
   if (!section) {
     // 降级版：只有名字和方法论标题，仍可参与辩论。
@@ -225,14 +297,27 @@ ${section.outputStyle}
 }
 
 /** 面板「大师」页用：分组 + 一句标签。 */
-export function listMasters(): Array<MasterMeta & { tagline: string; keywords: string[] }> {
+export function listMasters(): Array<MasterMeta & {
+  tagline: string
+  keywords: string[]
+  custom: boolean
+  customDetail: CustomMaster | null
+}> {
   const sections = loadSections()
-  return MASTERS
+  const custom = loadCustomMasters()
+  const bySlug = new Map(custom.map(item => [item.slug, item]))
+  return allMetas()
     .slice()
     .sort((a, b) => a.sort - b.sort)
-    .map(item => ({
-      ...item,
-      tagline: sections.get(item.slug)?.tagline ?? '',
-      keywords: sections.get(item.slug)?.keywords.slice(0, 4) ?? [],
-    }))
+    .map(item => {
+      const own = bySlug.get(item.slug)
+      return {
+        ...item,
+        tagline: sections.get(item.slug)?.tagline ?? own?.tagline ?? '',
+        keywords: sections.get(item.slug)?.keywords.slice(0, 4) ?? (own?.keywords ?? []).slice(0, 4),
+        custom: Boolean(own),
+        // 编辑时要回填完整内容，而面板列表只需要摘要，所以把原文一并带上。
+        customDetail: own ?? null,
+      }
+    })
 }

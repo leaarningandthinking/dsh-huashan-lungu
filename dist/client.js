@@ -113,6 +113,27 @@ html[data-hl-theme="dark"] .hl-root{
   background:linear-gradient(160deg,var(--hl-mark-b),var(--hl-mark-a))}
 .hl-chip.on .hl-dot{background:#E8C07A}
 .hl-chip.off{opacity:.42;cursor:not-allowed}
+/* \u6807\u7684\u641C\u7D22\uFF1A\u8F93\u5165\u6846 + \u4E0B\u62C9\u5019\u9009 + \u5DF2\u9009\u6807\u7B7E */
+.hl-search{position:relative;margin-bottom:8px}
+.hl-suggest{position:absolute;z-index:20;left:0;right:0;top:calc(100% + 4px);max-height:246px;overflow:auto;
+  border-radius:10px;border:1px solid var(--dsw-alias-border-l,#DCE0E6);
+  background:var(--dsw-alias-bg-layer-1,#fff);box-shadow:var(--hl-shadow-hover);padding:4px}
+.hl-suggest-item{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:7px;cursor:pointer;
+  font-size:13px;color:var(--dsw-alias-label-primary,#14161A)}
+.hl-suggest-item:hover,.hl-suggest-item.on{background:var(--hl-inset)}
+.hl-suggest-code{font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary,#8A929E);
+  font-size:12px;min-width:48px}
+.hl-suggest-mkt{margin-left:auto;font-size:11px;color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-suggest-empty{padding:9px;text-align:center;font-size:12.5px;
+  color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-picked{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.hl-picked-item{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 6px 0 10px;
+  border-radius:8px;background:var(--hl-inset);font-size:12.5px;
+  color:var(--dsw-alias-label-primary,#14161A)}
+.hl-picked-item .sub{color:var(--dsw-alias-label-tertiary,#8A929E);font-size:11.5px}
+.hl-picked-item button{border:0;background:transparent;cursor:pointer;padding:0 2px;line-height:1;
+  font-size:14px;color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-picked-item button:hover{color:var(--hl-bad-fg)}
 .hl-dot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-label-tertiary,#C3CCD4);flex:0 0 auto}
 
 .hl-tabs{display:flex;gap:2px;border-bottom:1px solid var(--dsw-alias-border-l,#E4E8ED);margin-bottom:18px}
@@ -143,6 +164,33 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
 .hl-label{display:block;font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8A929E);margin-bottom:5px}
 .hl-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
 .hl-col{flex:1 1 180px;min-width:0}
+.hl-note{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;padding:8px 10px;
+  border-radius:9px;background:var(--hl-inset);font-size:12px}
+/* \u77ED\u7EBF\u8BCA\u80A1\uFF1A\u4FE1\u53F7\u884C / \u4EF7\u4F4D / \u89C2\u5BDF\u8BA1\u5212 */
+.hl-sig{display:flex;flex-direction:column;gap:1px;margin-top:4px}
+.hl-sig-row{display:flex;align-items:baseline;gap:9px;padding:7px 0;border-bottom:1px solid var(--hl-inset)}
+.hl-sig-row:last-child{border-bottom:0}
+.hl-sig-k{min-width:34px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-sig-v{font-size:12.5px;line-height:1.6;color:var(--dsw-alias-label-primary,#14161A);font-variant-numeric:tabular-nums}
+.hl-levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:6px;margin-top:8px}
+.hl-level{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;min-width:0;
+  background:var(--hl-inset);border-left:3px solid var(--hl-track);font-size:12px;white-space:nowrap}
+.hl-level.support{border-left-color:var(--hl-up)}
+.hl-level.resistance{border-left-color:var(--hl-down)}
+.hl-level-kind{font-size:11px;color:var(--dsw-alias-label-tertiary,#8A929E);flex:0 0 auto;white-space:nowrap}
+.hl-level-name{font-weight:500;color:var(--dsw-alias-label-secondary,#5A6672);flex:0 0 auto;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:96px}
+.hl-level-val{margin-left:auto;font-weight:600;color:var(--dsw-alias-label-primary,#14161A)}
+.hl-level-gap{font-size:11px;color:var(--dsw-alias-label-tertiary,#8A929E);min-width:44px;text-align:right}
+.hl-plans{display:flex;flex-direction:column;gap:7px;margin-top:8px}
+.hl-plan{padding:9px 11px;border-radius:9px;background:var(--hl-inset);
+  border-left:3px solid var(--hl-track);font-size:12.5px}
+.hl-plan.good{border-left-color:var(--hl-up)}
+.hl-plan.warn{border-left-color:var(--hl-warn-line)}
+.hl-plan-when{font-weight:600;margin-bottom:3px;color:var(--dsw-alias-label-primary,#14161A)}
+.hl-plan-then{line-height:1.62;color:var(--dsw-alias-label-secondary,#5A6672)}
+.hl-warn-line{margin-top:10px;padding:8px 11px;border-radius:8px;font-size:12px;line-height:1.6;
+  background:var(--hl-warn-bg);border:1px solid var(--hl-warn-line);color:var(--hl-warn-fg)}
 
 /* \u2500\u2500 \u8FDB\u5EA6\uFF1A\u5DE6\u4FA7\u72B6\u6001\u8272\u6761\u6BD4\u6574\u5757\u6362\u5E95\u8272\u7A33\u5F97\u591A \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
 .hl-stages{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px}
@@ -200,9 +248,18 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
 .hl-badge.ok{background:var(--hl-ok-bg);color:var(--hl-ok-fg);border:1px solid var(--hl-ok-line)}
 .hl-badge.bad{background:var(--hl-bad-bg);color:var(--hl-bad-fg);border:1px solid var(--hl-bad-line)}
 .hl-badge.warn{background:var(--hl-warn-bg);color:var(--hl-warn-fg);border:1px solid var(--hl-warn-line)}
+.hl-badge.up{background:rgba(192,57,43,.10);color:var(--hl-up);border:1px solid rgba(192,57,43,.22)}
+.hl-badge.down{background:rgba(31,122,77,.10);color:var(--hl-down);border:1px solid rgba(31,122,77,.22)}
 
 /* \u2500\u2500 \u72B6\u6001\u5757 \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
 .hl-empty{padding:34px 16px;text-align:center;color:var(--dsw-alias-label-tertiary,#8A929E);font-size:13px}
+.hl-fail{margin:22px auto;max-width:520px;padding:16px 18px;border-radius:12px;
+  background:var(--hl-bad-bg);border:1px solid var(--hl-bad-line);color:var(--hl-bad-fg)}
+.hl-fail-title{font-size:13.5px;font-weight:600;margin-bottom:6px}
+.hl-fail-body{font-size:12.5px;line-height:1.6;font-family:var(--hl-mono,ui-monospace,monospace);
+  word-break:break-all;opacity:.92}
+.hl-fail-hint{font-size:12px;line-height:1.6;margin-top:8px;opacity:.75}
+.hl-fail .hl-btn{margin-top:12px}
 .hl-empty-icon{width:34px;height:34px;margin:0 auto 10px;border-radius:11px;display:flex;
   align-items:center;justify-content:center;background:var(--hl-inset);
   color:var(--dsw-alias-label-tertiary,#8A929E)}
@@ -329,6 +386,16 @@ function api(path, options) {
     }
     throw error;
   });
+}
+function fmtNum(value, digits) {
+  if (value === null || value === void 0 || !isFinite(value)) return "\u2014";
+  var d = digits === void 0 ? 2 : digits;
+  return Number(value).toFixed(d).replace(/\.0+$/, "").replace(/(\.\d*?)0+$/, "$1");
+}
+function fmtPct(value, digits) {
+  if (value === null || value === void 0 || !isFinite(value)) return "\u2014";
+  var text = fmtNum(value, digits === void 0 ? 2 : digits);
+  return (value > 0 ? "+" : "") + text + "%";
 }
 function fmtTime(iso) {
   if (!iso) return "\u2014";
@@ -561,6 +628,141 @@ function ReportView(props) {
     )
   );
 }
+function parseSymbols(text) {
+  var out = [];
+  var seen = {};
+  function push(code, rest) {
+    if (seen[code]) return;
+    seen[code] = true;
+    out.push({ code, rest: rest || "" });
+  }
+  String(text || "").split(/\n/).forEach(function(line) {
+    var head = line.match(/^\s*(\d{6})\b\s*(.*)$/);
+    if (head) {
+      push(head[1], head[2].trim());
+      line = line.replace(head[0], "");
+    }
+    line.trim().split(/\s+/).forEach(function(token) {
+      if (/^\d{6}$/.test(token)) push(token, "");
+    });
+  });
+  return out;
+}
+function removeSymbol(text, code) {
+  return String(text || "").split(/\n/).filter(function(line) {
+    return line.indexOf(code) < 0;
+  }).join("\n");
+}
+function SymbolSearch(props) {
+  var qState = useState("");
+  var q = qState[0];
+  var setQ = qState[1];
+  var hitsState = useState([]);
+  var hits = hitsState[0];
+  var setHits = hitsState[1];
+  var openState = useState(false);
+  var open = openState[0];
+  var setOpen = openState[1];
+  var cursorState = useState(0);
+  var cursor = cursorState[0];
+  var setCursor = cursorState[1];
+  var busyState = useState(false);
+  var busy = busyState[0];
+  var setBusy = busyState[1];
+  useEffect(function() {
+    var kw = q.trim();
+    if (kw === "") {
+      setHits([]);
+      setBusy(false);
+      return void 0;
+    }
+    var alive = true;
+    setBusy(true);
+    var timer = setTimeout(function() {
+      api("/search?q=" + encodeURIComponent(kw)).then(function(value) {
+        if (!alive) return;
+        setHits(value || []);
+        setCursor(0);
+        setBusy(false);
+      }).catch(function() {
+        if (!alive) return;
+        setHits([]);
+        setBusy(false);
+      });
+    }, 220);
+    return function() {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [q]);
+  function pick(hit) {
+    props.onPick(hit);
+    setQ("");
+    setHits([]);
+    setOpen(false);
+  }
+  return h(
+    "div",
+    { className: "hl-search" },
+    h("input", {
+      className: "hl-input",
+      value: q,
+      placeholder: "\u641C\u4EE3\u7801\u6216\u540D\u79F0\uFF1A600519 / \u8305\u53F0\uFF08\u2191\u2193 \u9009\uFF0C\u56DE\u8F66\u786E\u8BA4\uFF09",
+      spellCheck: false,
+      onFocus: function() {
+        setOpen(true);
+      },
+      onBlur: function() {
+        setTimeout(function() {
+          setOpen(false);
+        }, 120);
+      },
+      onChange: function(event) {
+        setQ(event.target.value);
+        setOpen(true);
+      },
+      onKeyDown: function(event) {
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          setCursor(Math.min(cursor + 1, Math.max(hits.length - 1, 0)));
+        } else if (event.key === "ArrowUp") {
+          event.preventDefault();
+          setCursor(Math.max(cursor - 1, 0));
+        } else if (event.key === "Enter") {
+          if (hits[cursor]) {
+            event.preventDefault();
+            pick(hits[cursor]);
+          }
+        } else if (event.key === "Escape") {
+          setOpen(false);
+        }
+      }
+    }),
+    open && q.trim() !== "" ? h(
+      "div",
+      { className: "hl-suggest" },
+      hits.length === 0 ? h("div", { className: "hl-suggest-empty" }, busy ? "\u641C\u7D22\u4E2D\u2026" : "\u6CA1\u6709\u5339\u914D\uFF0C\u8BD5\u8BD5 6 \u4F4D\u4EE3\u7801") : hits.map(function(hit, index) {
+        return h(
+          "div",
+          {
+            key: "hit-" + hit.code,
+            className: "hl-suggest-item" + (index === cursor ? " on" : ""),
+            onMouseDown: function(event) {
+              event.preventDefault();
+              pick(hit);
+            },
+            onMouseEnter: function() {
+              setCursor(index);
+            }
+          },
+          h("span", { className: "hl-suggest-code" }, hit.code),
+          h("span", null, hit.name),
+          h("span", { className: "hl-suggest-mkt" }, hit.market || "")
+        );
+      })
+    ) : null
+  );
+}
 function DebateTab(props) {
   var status = props.status;
   var form = props.form;
@@ -587,14 +789,31 @@ function DebateTab(props) {
     return { map, order };
   }, [masters]);
   function toggleMaster(slug) {
-    if (selected.indexOf(slug) >= 0) {
-      setForm(Object.assign({}, form, { masters: selected.filter(function(item) {
-        return item !== slug;
-      }) }));
-      return;
-    }
-    if (selected.length >= MAX_MASTERS) return;
-    setForm(Object.assign({}, form, { masters: selected.concat([slug]) }));
+    setForm(function(prev) {
+      var current = prev.masters || [];
+      if (current.indexOf(slug) >= 0) {
+        return Object.assign({}, prev, { masters: current.filter(function(item) {
+          return item !== slug;
+        }) });
+      }
+      if (current.length >= MAX_MASTERS) return prev;
+      return Object.assign({}, prev, { masters: current.concat([slug]) });
+    });
+  }
+  var picked = useMemo(function() {
+    return parseSymbols(form.input);
+  }, [form.input]);
+  function addSymbol(hit) {
+    var line = hit.code + " " + hit.name;
+    setForm(function(prev) {
+      var current = String(prev.input || "").replace(/\s+$/, "");
+      return Object.assign({}, prev, { input: current === "" ? line : current + "\n" + line });
+    });
+  }
+  function removeCode(code) {
+    setForm(function(prev) {
+      return Object.assign({}, prev, { input: removeSymbol(prev.input, code) });
+    });
   }
   return h(
     "div",
@@ -608,6 +827,7 @@ function DebateTab(props) {
         h("h3", { className: "hl-card-t" }, "\u8F93\u5165\u6807\u7684"),
         h("p", { className: "hl-card-sub" }, "\u5355\u80A1\u5199 600519\uFF1B\u591A\u53EA\u7A7A\u683C\u5206\u9694\uFF1B\u6301\u4ED3\u6BCF\u884C\u4E00\u53EA\uFF0C\u53EF\u5E26\u5360\u6BD4\u4E0E\u6D6E\u76C8\u4E8F")
       ),
+      h(SymbolSearch, { onPick: addSymbol }),
       h("textarea", {
         className: "hl-area",
         value: form.input,
@@ -617,6 +837,29 @@ function DebateTab(props) {
         },
         spellCheck: false
       }),
+      picked.length > 0 ? h(
+        "div",
+        { className: "hl-picked" },
+        picked.map(function(item) {
+          return h(
+            "span",
+            { key: "pick-" + item.code, className: "hl-picked-item" },
+            h("span", null, item.code),
+            item.rest ? h("span", { className: "sub" }, item.rest) : null,
+            h("button", {
+              title: "\u79FB\u9664",
+              onClick: function() {
+                removeCode(item.code);
+              }
+            }, "\xD7")
+          );
+        }),
+        h(
+          "span",
+          { className: "hl-mut", style: { fontSize: 11.5, alignSelf: "center" } },
+          "\u5171 " + picked.length + " \u53EA"
+        )
+      ) : null,
       h(
         "div",
         { style: { display: "flex", gap: 8, marginTop: 10, alignItems: "center", flexWrap: "wrap" } },
@@ -729,8 +972,137 @@ function TasksTab(props) {
     }))
   );
 }
+var TONE_CLASS = { good: "ok", warn: "warn", neutral: "" };
+function ShortTab(props) {
+  var data = props.data;
+  var busy = props.busy;
+  var error = props.error;
+  var onPick = props.onPick;
+  var onRefresh = props.onRefresh;
+  var code = props.code;
+  return h(
+    "div",
+    null,
+    h(
+      "div",
+      { className: "hl-card" },
+      h(
+        "div",
+        { className: "hl-card-h" },
+        h("h3", { className: "hl-card-t" }, "\u77ED\u7EBF\u8BCA\u80A1"),
+        h("p", { className: "hl-card-sub" }, "\u6309\u56FA\u5B9A\u6280\u672F\u89C4\u5219\u770B\u8D8B\u52BF\u3001\u4F4D\u7F6E\u3001\u52A8\u91CF\u3001\u91CF\u80FD\u4E0E\u5173\u952E\u4EF7\u4F4D\uFF0C\u4E0D\u8D70\u5927\u6A21\u578B\uFF0C\u79D2\u51FA")
+      ),
+      h(SymbolSearch, {
+        onPick: function(hit) {
+          onPick(hit);
+        }
+      }),
+      h(
+        "div",
+        { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 4 } },
+        code ? h("span", { className: "hl-mono hl-mut", style: { fontSize: 12.5 } }, "\u5F53\u524D\uFF1A" + code) : null,
+        h("button", { className: "hl-btn sm", disabled: !code || busy, onClick: onRefresh }, busy ? "\u8BA1\u7B97\u4E2D\u2026" : "\u91CD\u65B0\u8BA1\u7B97"),
+        h("span", { className: "hl-mut", style: { fontSize: 11.5 } }, "\u53EA\u7ED9\u89C2\u5BDF\u6761\u4EF6\uFF0C\u4E0D\u6784\u6210\u4E70\u5356\u5EFA\u8BAE")
+      ),
+      error ? h("div", { className: "hl-err" }, error) : null
+    ),
+    data ? h(
+      "div",
+      { className: "hl-card" },
+      h(
+        "div",
+        { className: "hl-card-h" },
+        h("h3", { className: "hl-card-t" }, data.name + " " + data.code),
+        h(
+          "span",
+          { className: "hl-badge " + (data.changePct === null ? "" : data.changePct >= 0 ? "up" : "down") },
+          data.price === null ? "\u4EF7\u683C\u7F3A\u5931" : fmtNum(data.price) + "\u3000" + (data.changePct === null ? "\u2014" : fmtPct(data.changePct))
+        ),
+        h("span", { className: "hl-mut", style: { marginLeft: "auto", fontSize: 11.5 } }, "\u65E5\u7EBF\u622A\u81F3 " + (data.asOf || "\u2014"))
+      ),
+      data.priceNote ? h("div", { className: "hl-warn-line" }, data.priceNote) : null,
+      h(
+        "div",
+        { className: "hl-sig" },
+        [
+          ["\u8D8B\u52BF", data.trend.label, data.trend.detail, data.trend.tone],
+          ["\u4F4D\u7F6E", data.stage.label, data.stage.detail, data.stage.tone],
+          ["\u52A8\u91CF", data.momentum.rsiLabel + " / " + data.momentum.macdLabel, data.momentum.detail, data.momentum.rsi14 !== null && data.momentum.rsi14 >= 70 ? "warn" : "neutral"],
+          ["\u91CF\u80FD", data.volume.label, data.volume.note, data.volume.available ? "neutral" : "warn"]
+        ].map(function(row) {
+          return h(
+            "div",
+            { key: "sig-" + row[0], className: "hl-sig-row" },
+            h("span", { className: "hl-sig-k" }, row[0]),
+            h("span", { className: "hl-badge " + (TONE_CLASS[row[3]] || "") }, row[1]),
+            h("span", { className: "hl-sig-v" }, row[2])
+          );
+        })
+      ),
+      data.levels.length > 0 ? h(
+        "div",
+        null,
+        h("div", { className: "hl-divider" }),
+        h("span", { className: "hl-label" }, "\u5173\u952E\u4EF7\u4F4D"),
+        h("div", { className: "hl-levels" }, data.levels.map(function(level, index) {
+          var gap = data.price && level.value ? (level.value - data.price) / data.price * 100 : null;
+          return h(
+            "div",
+            { key: "lv-" + index, className: "hl-level " + level.kind },
+            h("span", { className: "hl-level-kind" }, level.kind === "support" ? "\u652F\u6491" : level.kind === "resistance" ? "\u538B\u529B" : "\u53C2\u8003"),
+            h("span", { className: "hl-level-name" }, level.label),
+            h("span", { className: "hl-level-val hl-mono" }, fmtNum(level.value)),
+            gap === null ? null : h("span", { className: "hl-level-gap" }, fmtPct(gap))
+          );
+        }))
+      ) : null,
+      data.plan.length > 0 ? h(
+        "div",
+        null,
+        h("div", { className: "hl-divider" }),
+        h("span", { className: "hl-label" }, "\u89C2\u5BDF\u8BA1\u5212\uFF08\u6761\u4EF6 \u2192 \u770B\u4EC0\u4E48\uFF09"),
+        h("div", { className: "hl-plans" }, data.plan.map(function(item, index) {
+          return h(
+            "div",
+            { key: "plan-" + index, className: "hl-plan " + item.tone },
+            h("div", { className: "hl-plan-when" }, item.when),
+            h("div", { className: "hl-plan-then" }, item.then)
+          );
+        }))
+      ) : null,
+      data.warnings.length > 0 ? h("div", { className: "hl-warn-line", style: { marginTop: 12 } }, data.warnings.join("\uFF1B")) : null,
+      h(
+        "div",
+        { className: "hl-mut", style: { fontSize: 11.5, marginTop: 10 } },
+        "\u6570\u636E\u6E90 " + Object.keys(data.sources || {}).map(function(key) {
+          return key + "=" + data.sources[key];
+        }).join("\u3000") + "\uFF1B\u751F\u6210\u4E8E " + fmtTime(data.generatedAt)
+      )
+    ) : busy ? h("div", { className: "hl-empty" }, "\u6B63\u5728\u6309\u89C4\u5219\u8BA1\u7B97\u2026") : h("div", { className: "hl-empty" }, "\u4E0A\u9762\u641C\u4E00\u53EA\u7968\uFF0C\u7ED3\u679C\u4F1A\u6309\u8D8B\u52BF\u3001\u4F4D\u7F6E\u3001\u52A8\u91CF\u3001\u91CF\u80FD\u3001\u5173\u952E\u4EF7\u4F4D\u5206\u5C42\u5C55\u793A\u3002")
+  );
+}
+function LoadFail(props) {
+  return h(
+    "div",
+    { className: "hl-fail" },
+    h("div", { className: "hl-fail-title" }, props.what + "\u6CA1\u52A0\u8F7D\u51FA\u6765"),
+    h("div", { className: "hl-fail-body" }, props.error || "\u63A5\u53E3\u6CA1\u6709\u8FD4\u56DE"),
+    props.hint ? h("div", { className: "hl-fail-hint" }, props.hint) : null,
+    props.onRetry ? h("button", { className: "hl-btn sm", onClick: props.onRetry }, "\u91CD\u8BD5") : null
+  );
+}
 function MastersTab(props) {
   var masters = props.masters || [];
+  var reload = props.onRetry;
+  var formState = useState(null);
+  var form = formState[0];
+  var setForm = formState[1];
+  var msgState = useState("");
+  var msg = msgState[0];
+  var setMsg = msgState[1];
+  var busyState = useState(false);
+  var busy = busyState[0];
+  var setBusy = busyState[1];
   var bySchool = useMemo(function() {
     var map = {};
     var order = [];
@@ -743,15 +1115,208 @@ function MastersTab(props) {
     });
     return { map, order };
   }, [masters]);
-  if (masters.length === 0) return h("div", { className: "hl-empty" }, "\u5927\u5E08\u540D\u5F55\u52A0\u8F7D\u4E2D\u2026");
+  function blank() {
+    return {
+      slug: "",
+      name: "",
+      tagline: "",
+      aliases: "",
+      keywords: "",
+      methodology: "",
+      checkpoints: "",
+      persona: "",
+      schoolLabel: ""
+    };
+  }
+  function toForm(master) {
+    var detail = master.customDetail || {};
+    function join(list) {
+      return (list || []).join("\uFF0C");
+    }
+    return {
+      slug: master.slug,
+      name: master.name || "",
+      tagline: detail.tagline || "",
+      aliases: join((detail.aliases || []).filter(function(item) {
+        return item !== master.name;
+      })),
+      keywords: join(detail.keywords),
+      methodology: detail.methodology || "",
+      checkpoints: (detail.checkpoints || []).join("\n"),
+      persona: detail.persona || "",
+      schoolLabel: detail.schoolLabel || ""
+    };
+  }
+  function split(text) {
+    return String(text || "").split(/[,，、\s]+/).map(function(item) {
+      return item.trim();
+    }).filter(Boolean);
+  }
+  function submit() {
+    if (form.name.trim() === "") {
+      setMsg("\u5148\u586B\u4E2A\u540D\u5B57");
+      return;
+    }
+    if (form.methodology.trim() === "" && form.persona.trim() === "") {
+      setMsg("\u65B9\u6CD5\u8BBA\u548C\u4EBA\u683C\u63CF\u8FF0\u81F3\u5C11\u586B\u4E00\u4E2A\uFF0C\u5426\u5219\u4E0A\u53F0\u53EA\u80FD\u8BB2\u5957\u8BDD");
+      return;
+    }
+    setBusy(true);
+    setMsg("");
+    var payload = {
+      slug: form.slug || void 0,
+      name: form.name.trim(),
+      tagline: form.tagline.trim(),
+      aliases: split(form.aliases),
+      keywords: split(form.keywords),
+      methodology: form.methodology.trim(),
+      persona: form.persona.trim(),
+      checkpoints: String(form.checkpoints || "").split("\n").map(function(line) {
+        return line.trim();
+      }).filter(Boolean),
+      schoolLabel: form.schoolLabel.trim()
+    };
+    api("/masters", { method: "POST", body: payload }).then(function() {
+      setBusy(false);
+      setForm(null);
+      setMsg("\u5DF2\u4FDD\u5B58");
+      if (reload) reload();
+    }).catch(function(error) {
+      setBusy(false);
+      setMsg(error.message || "\u4FDD\u5B58\u5931\u8D25");
+    });
+  }
+  function remove(slug) {
+    setBusy(true);
+    api("/masters?slug=" + encodeURIComponent(slug), { method: "DELETE" }).then(function() {
+      setBusy(false);
+      setMsg("\u5DF2\u5220\u9664");
+      if (reload) reload();
+    }).catch(function(error) {
+      setBusy(false);
+      setMsg(error.message || "\u5220\u9664\u5931\u8D25");
+    });
+  }
+  if (masters.length === 0 && props.error) {
+    return h(LoadFail, {
+      what: "\u5927\u5E08\u540D\u5F55",
+      error: props.error,
+      hint: "\u540D\u5355\u662F\u63D2\u4EF6\u81EA\u5E26\u7684\u9759\u6001\u6570\u636E\uFF0C\u53D6\u4E0D\u5230\u8BF4\u660E\u9762\u677F\u63A5\u53E3\u6CA1\u6302\u4E0A\u3002\u5207\u4E00\u4E0B\u300C\u8BBE\u7F6E\u300D\u518D\u56DE\u6765\uFF0C\u6216\u91CD\u542F\u5BA2\u6237\u7AEF\u3002",
+      onRetry: props.onRetry
+    });
+  }
+  var editor = form ? h(
+    "div",
+    { className: "hl-card" },
+    h(
+      "div",
+      { className: "hl-card-h" },
+      h("h3", { className: "hl-card-t" }, form.slug ? "\u7F16\u8F91\u81EA\u5B9A\u4E49\u5927\u5E08" : "\u65B0\u5EFA\u81EA\u5B9A\u4E49\u5927\u5E08"),
+      h(
+        "span",
+        { className: "hl-mut", style: { fontSize: 11.5, marginLeft: "auto" } },
+        "\u5B83\u4E0E\u5185\u7F6E 16 \u4F4D\u540C\u53F0\u8FA9\u8BBA\uFF0C\u5185\u5BB9\u8FDB system prompt"
+      )
+    ),
+    h(
+      "div",
+      { className: "hl-grid2" },
+      h(
+        "div",
+        { className: "hl-col" },
+        h("span", { className: "hl-label" }, "\u540D\u79F0\uFF08\u5FC5\u586B\uFF09"),
+        h("input", { className: "hl-input", value: form.name, placeholder: "\u4F8B\uFF1A\u6211\u7684\u8001\u5E08", onChange: function(event) {
+          setForm(Object.assign({}, form, { name: event.target.value }));
+        } })
+      ),
+      h(
+        "div",
+        { className: "hl-col" },
+        h("span", { className: "hl-label" }, "\u4E00\u53E5\u8BDD\u5B9A\u4F4D"),
+        h("input", { className: "hl-input", value: form.tagline, placeholder: "\u4F8B\uFF1A\u53EA\u770B\u73B0\u91D1\u6D41\u4E0E\u5206\u7EA2\u7684\u8001\u6D3E\u9009\u624B", onChange: function(event) {
+          setForm(Object.assign({}, form, { tagline: event.target.value }));
+        } })
+      ),
+      h(
+        "div",
+        { className: "hl-col" },
+        h("span", { className: "hl-label" }, "\u522B\u79F0\uFF08\u9017\u53F7\u5206\u9694\uFF09"),
+        h("input", { className: "hl-input", value: form.aliases, placeholder: "\u4F8B\uFF1A\u8001\u738B\uFF0C\u738B\u8001\u5E08", onChange: function(event) {
+          setForm(Object.assign({}, form, { aliases: event.target.value }));
+        } })
+      ),
+      h(
+        "div",
+        { className: "hl-col" },
+        h("span", { className: "hl-label" }, "\u5173\u952E\u672F\u8BED\uFF08\u9017\u53F7\u5206\u9694\uFF0C\u6700\u591A 8 \u4E2A\uFF09"),
+        h("input", { className: "hl-input", value: form.keywords, placeholder: "\u4F8B\uFF1A\u81EA\u7531\u73B0\u91D1\u6D41\uFF0C\u5206\u7EA2\u7387", onChange: function(event) {
+          setForm(Object.assign({}, form, { keywords: event.target.value }));
+        } })
+      )
+    ),
+    h("span", { className: "hl-label" }, "\u6838\u5FC3\u65B9\u6CD5\u8BBA\uFF08\u8FA9\u8BBA\u65F6\u5B83\u5FC5\u987B\u5FE0\u4E8E\u8FD9\u6BB5\uFF09"),
+    h("textarea", {
+      className: "hl-area",
+      rows: 5,
+      style: { resize: "vertical" },
+      value: form.methodology,
+      placeholder: "\u4F8B\uFF1A\u53EA\u4E70\u7ECF\u8425\u73B0\u91D1\u6D41\u5E38\u5E74\u4E3A\u6B63\u3001\u5206\u7EA2\u8FDE\u7EED\u4E94\u5E74\u4E0D\u4F4E\u4E8E\u51C0\u5229\u6DA6 30% \u7684\u516C\u53F8\uFF1B\u4E0D\u770B\u6545\u4E8B\uFF0C\u53EA\u770B\u8D26\u3002",
+      onChange: function(event) {
+        setForm(Object.assign({}, form, { methodology: event.target.value }));
+      }
+    }),
+    h("span", { className: "hl-label" }, "\u5206\u6790\u5FC5\u67E5\uFF08\u6BCF\u884C\u4E00\u6761\uFF0C\u6700\u591A 10 \u6761\uFF09"),
+    h("textarea", {
+      className: "hl-area",
+      rows: 4,
+      style: { resize: "vertical" },
+      value: form.checkpoints,
+      placeholder: "\u7ECF\u8425\u73B0\u91D1\u6D41\u662F\u5426\u8986\u76D6\u51C0\u5229\u6DA6\n\u5206\u7EA2\u662F\u5426\u8FDE\u7EED\u4E94\u5E74\n\u6709\u606F\u8D1F\u503A\u662F\u5426\u5728\u4E0B\u964D",
+      onChange: function(event) {
+        setForm(Object.assign({}, form, { checkpoints: event.target.value }));
+      }
+    }),
+    h("span", { className: "hl-label" }, "\u4EBA\u683C / \u8F93\u51FA\u98CE\u683C\uFF08\u53EF\u9009\uFF0C\u8865\u5145\u8BED\u6C14\u4E0E\u7ACB\u573A\uFF09"),
+    h("textarea", {
+      className: "hl-area",
+      rows: 3,
+      style: { resize: "vertical" },
+      value: form.persona,
+      placeholder: "\u4F8B\uFF1A\u8BB2\u8BDD\u6162\u3001\u7231\u4E3E\u4F8B\u5B50\uFF0C\u8BA8\u538C\u6982\u5FF5\u7092\u4F5C\uFF0C\u9047\u5230\u9AD8\u4F30\u503C\u4F1A\u76F4\u63A5\u8BF4\u300C\u8FD9\u4E0D\u662F\u6211\u7684\u83DC\u300D\u3002",
+      onChange: function(event) {
+        setForm(Object.assign({}, form, { persona: event.target.value }));
+      }
+    }),
+    h(
+      "div",
+      { style: { display: "flex", gap: 8, marginTop: 10, alignItems: "center", flexWrap: "wrap" } },
+      h("button", { className: "hl-btn primary", disabled: busy, onClick: submit }, busy ? "\u4FDD\u5B58\u4E2D\u2026" : "\u4FDD\u5B58"),
+      h("button", { className: "hl-btn", onClick: function() {
+        setForm(null);
+        setMsg("");
+      } }, "\u53D6\u6D88"),
+      msg ? h("span", { className: "hl-mut", style: { fontSize: 12 } }, msg) : null
+    )
+  ) : null;
   return h(
     "div",
     null,
     h(
-      "p",
-      { className: "hl-card-sub", style: { marginBottom: 12 } },
-      "\u6BCF\u4F4D\u5927\u5E08\u7684\u65B9\u6CD5\u8BBA\u3001\u672F\u8BED\u4E0E\u5FC5\u67E5\u8981\u70B9\u90FD\u6765\u81EA\u9879\u76EE\u5185\u7684 masters.md \u539F\u6587\uFF0C\u4E0D\u505A\u6539\u5199\u2014\u2014\u6539\u6210\u901A\u7528\u672F\u8BED\uFF0C\u8FA9\u8BBA\u5C31\u9000\u5316\u6210\u56DB\u4E2A\u8BED\u6C14\u4E0D\u540C\u7684\u5206\u6790\u5E08\u3002"
+      "div",
+      { style: { display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" } },
+      h(
+        "p",
+        { className: "hl-card-sub", style: { margin: 0, flex: "1 1 320px" } },
+        "\u5185\u7F6E 16 \u4F4D\u7684\u65B9\u6CD5\u8BBA\u3001\u672F\u8BED\u4E0E\u5FC5\u67E5\u8981\u70B9\u90FD\u6765\u81EA\u9879\u76EE\u5185\u7684 masters.md \u539F\u6587\uFF0C\u4E0D\u505A\u6539\u5199\uFF1B\u81EA\u5B9A\u4E49\u5927\u5E08\u6309\u540C\u4E00\u7ED3\u6784\u4E0A\u53F0\u3002"
+      ),
+      h("button", { className: "hl-btn sm primary", onClick: function() {
+        setForm(blank());
+        setMsg("");
+      } }, "+ \u65B0\u5EFA\u5927\u5E08"),
+      msg && !form ? h("span", { className: "hl-mut", style: { fontSize: 12 } }, msg) : null
     ),
+    editor,
+    masters.length === 0 && !props.error ? h("div", { className: "hl-empty" }, "\u5927\u5E08\u540D\u5F55\u52A0\u8F7D\u4E2D\u2026") : null,
     bySchool.order.map(function(school) {
       return h(
         "div",
@@ -765,7 +1330,8 @@ function MastersTab(props) {
               "div",
               { style: { display: "flex", alignItems: "baseline", gap: 6 } },
               h("span", { style: { fontWeight: 600, fontSize: 13 } }, master.name),
-              h("span", { className: "hl-mono hl-mut" }, master.slug)
+              h("span", { className: "hl-mono hl-mut" }, master.slug),
+              master.custom ? h("span", { className: "hl-badge", style: { marginLeft: "auto" } }, "\u81EA\u5B9A\u4E49") : null
             ),
             master.tagline ? h("div", { className: "hl-mut", style: { fontSize: 12, marginTop: 2 } }, master.tagline) : null,
             (master.keywords || []).length > 0 ? h(
@@ -774,6 +1340,17 @@ function MastersTab(props) {
               master.keywords.map(function(keyword) {
                 return h("span", { key: master.slug + "-" + keyword, className: "hl-badge" }, keyword);
               })
+            ) : null,
+            master.custom ? h(
+              "div",
+              { style: { display: "flex", gap: 6, marginTop: 8 } },
+              h("button", { className: "hl-btn sm", onClick: function() {
+                setForm(toForm(master));
+                setMsg("");
+              } }, "\u7F16\u8F91"),
+              h("button", { className: "hl-btn sm danger", disabled: busy, onClick: function() {
+                remove(master.slug);
+              } }, "\u5220\u9664")
             ) : null
           );
         }))
@@ -831,7 +1408,17 @@ function SettingsTab(props) {
       )
     });
   }, [settings, draft]);
-  if (!settings) return h("div", { className: "hl-empty" }, "\u8BBE\u7F6E\u52A0\u8F7D\u4E2D\u2026");
+  if (!settings) {
+    if (props.error) {
+      return h(LoadFail, {
+        what: "\u8BBE\u7F6E",
+        error: props.error,
+        hint: "\u9762\u677F\u63A5\u53E3\u6309 /api/dsh-huashan-lungu/* \u53D6\u6570\uFF08\u5907\u7528 /hl/api/*\uFF09\u3002\u4E24\u6761\u90FD\u5931\u8D25\u901A\u5E38\u662F\u63D2\u4EF6\u8FD9\u6B21\u6CA1\u6FC0\u6D3B\uFF0C\u91CD\u542F\u5BA2\u6237\u7AEF\u5373\u53EF\uFF1B\u82E5\u4ECD\u5931\u8D25\uFF0C\u628A\u8FD9\u6BB5\u9519\u8BEF\u53D1\u51FA\u6765\u3002",
+        onRetry: props.onRetry
+      });
+    }
+    return h("div", { className: "hl-empty" }, "\u8BBE\u7F6E\u52A0\u8F7D\u4E2D\u2026");
+  }
   if (!draft) return h("div", { className: "hl-empty" }, "\u8BBE\u7F6E\u52A0\u8F7D\u4E2D\u2026");
   var resolved = settings.resolvedTools || {};
   function update(patch) {
@@ -995,27 +1582,50 @@ function SettingsTab(props) {
               } })
             )
           ),
-          server.apiKeyRef ? h(
+          // 密钥入口始终显示：之前只在填了「密钥引用名」时才出现，
+          // 从别的客户端整段粘进来的配置常常没这个字段，用户就找不到填 key 的地方。
+          h(
             "div",
-            { style: { display: "flex", gap: 8, marginTop: 8, alignItems: "center" } },
+            { style: { display: "flex", gap: 8, marginTop: 8, alignItems: "center", flexWrap: "wrap" } },
             h("input", {
               className: "hl-input hl-mono",
+              style: { flex: "1 1 260px" },
               type: "password",
-              placeholder: "\u586B\u5BC6\u94A5\u540E\u70B9\u300C\u4FDD\u5B58\u5BC6\u94A5\u300D",
+              placeholder: server.apiKeyRef ? "\u586B\u5BC6\u94A5\u540E\u70B9\u300C\u4FDD\u5B58\u5BC6\u94A5\u300D\uFF08\u5199\u5165\u51ED\u8BC1\u5E93\uFF0C\u4E0D\u8FDB\u914D\u7F6E\u6587\u4EF6\uFF09" : "\u5148\u5728\u4E0A\u9762\u586B\u300C\u5BC6\u94A5\u5F15\u7528\u540D\u300D\uFF0C\u518D\u56DE\u6765\u586B\u5BC6\u94A5",
+              disabled: !server.apiKeyRef,
               onKeyDown: function(event) {
-                if (event.key === "Enter") saveKey(server.apiKeyRef, event.target.value, event.target);
+                if (event.key === "Enter" && server.apiKeyRef) saveKey(server.apiKeyRef, event.target.value, event.target);
               }
             }),
             h("button", {
               className: "hl-btn sm",
+              disabled: !server.apiKeyRef,
               onClick: function(event) {
                 var input = event.currentTarget.parentNode.querySelector("input");
                 saveKey(server.apiKeyRef, input.value, input);
               }
-            }, "\u4FDD\u5B58\u5BC6\u94A5")
-          ) : null
+            }, "\u4FDD\u5B58\u5BC6\u94A5"),
+            probe && probe.hasHeaders ? h("span", { className: "hl-badge ok" }, "\u9274\u6743\u5934\u5DF2\u968F\u914D\u7F6E\u5E26\u5165") : null
+          )
         );
       }),
+      (status && status.mcp && status.mcp.keys || []).length > 0 ? h(
+        "div",
+        { className: "hl-note" },
+        h("span", { className: "hl-label", style: { marginRight: 6 } }, "\u5BC6\u94A5\u6765\u6E90"),
+        (status.mcp.keys || []).map(function(item) {
+          return h(
+            "span",
+            { key: "key-" + item.ref, className: "hl-badge " + (item.configured ? "ok" : "warn"), style: { marginRight: 6 } },
+            item.ref + " \xB7 " + item.source
+          );
+        }),
+        h(
+          "span",
+          { className: "hl-mut", style: { fontSize: 11.5 } },
+          "\u300C\u968F\u914D\u7F6E\u5934\u6CE8\u5165\u300D\u8868\u793A key \u76F4\u63A5\u5199\u5728\u670D\u52A1\u7684 headers \u91CC\uFF0C\u63D2\u4EF6\u4E0D\u518D\u5355\u72EC\u5B58\u4E00\u4EFD\u3002"
+        )
+      ) : null,
       h(
         "div",
         { style: { display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" } },
@@ -1239,12 +1849,30 @@ function Workbench() {
   var settingsState = useState(null);
   var settings = settingsState[0];
   var setSettings = settingsState[1];
+  var settingsErrState = useState("");
+  var settingsErr = settingsErrState[0];
+  var setSettingsErr = settingsErrState[1];
+  var mastersErrState = useState("");
+  var mastersErr = mastersErrState[0];
+  var setMastersErr = mastersErrState[1];
   var savingState = useState(false);
   var saving = savingState[0];
   var setSaving = savingState[1];
   var mcpTestState = useState("");
   var mcpTest = mcpTestState[0];
   var setMcpTest = mcpTestState[1];
+  var shortCodeState = useState("");
+  var shortCode = shortCodeState[0];
+  var setShortCode = shortCodeState[1];
+  var shortDataState = useState(null);
+  var shortData = shortDataState[0];
+  var setShortData = shortDataState[1];
+  var shortBusyState = useState(false);
+  var shortBusy = shortBusyState[0];
+  var setShortBusy = shortBusyState[1];
+  var shortErrState = useState("");
+  var shortErr = shortErrState[0];
+  var setShortErr = shortErrState[1];
   var tasksState = useState({ loading: false });
   var tasksLoading = tasksState[0].loading;
   var setTasksLoading = tasksState[1];
@@ -1255,7 +1883,21 @@ function Workbench() {
     });
   }, []);
   var loadSettings = useCallback(function() {
-    api("/settings").then(setSettings).catch(function() {
+    setSettingsErr("");
+    api("/settings").then(function(value) {
+      setSettings(value);
+      setSettingsErr("");
+    }).catch(function(err) {
+      setSettingsErr(err && err.message ? err.message : String(err));
+    });
+  }, []);
+  var loadMasters = useCallback(function() {
+    setMastersErr("");
+    api("/masters").then(function(value) {
+      setMasters(value || []);
+      setMastersErr("");
+    }).catch(function(err) {
+      setMastersErr(err && err.message ? err.message : String(err));
     });
   }, []);
   var loadRuns = useCallback(function() {
@@ -1272,10 +1914,7 @@ function Workbench() {
     watchTheme();
     loadStatus();
     loadSettings();
-    api("/masters").then(function(value) {
-      setMasters(value || []);
-    }).catch(function() {
-    });
+    loadMasters();
     loadRuns();
   }, []);
   useEffect(function() {
@@ -1301,6 +1940,19 @@ function Workbench() {
       }
     };
   }, [activeRun && activeRun.id, activeRun && activeRun.status]);
+  function loadShort(code) {
+    if (!code) return;
+    setShortErr("");
+    setShortBusy(true);
+    setShortCode(code);
+    api("/short?code=" + encodeURIComponent(code)).then(function(value) {
+      setShortBusy(false);
+      setShortData(value);
+    }).catch(function(err) {
+      setShortBusy(false);
+      setShortErr(err && err.message ? err.message : String(err));
+    });
+  }
   function start() {
     setError("");
     setSubmitting(true);
@@ -1453,6 +2105,7 @@ function Workbench() {
       ),
       h("div", { className: "hl-tabs" }, [
         ["debate", "\u8BBA\u80A1"],
+        ["short", "\u77ED\u7EBF"],
         ["tasks", "\u4EFB\u52A1"],
         ["masters", "\u5927\u5E08"],
         ["settings", "\u8BBE\u7F6E"]
@@ -1477,6 +2130,18 @@ function Workbench() {
         onExport: exportRun,
         onRefresh: refresh
       }) : null,
+      tab === "short" ? h(ShortTab, {
+        data: shortData,
+        busy: shortBusy,
+        error: shortErr,
+        code: shortCode,
+        onPick: function(hit) {
+          loadShort(hit.code);
+        },
+        onRefresh: function() {
+          loadShort(shortCode);
+        }
+      }) : null,
       tab === "tasks" ? h(TasksTab, {
         runs,
         loading: tasksLoading,
@@ -1485,11 +2150,13 @@ function Workbench() {
         onDelete: deleteRun,
         onReload: loadRuns
       }) : null,
-      tab === "masters" ? h(MastersTab, { masters }) : null,
+      tab === "masters" ? h(MastersTab, { masters, error: mastersErr, onRetry: loadMasters }) : null,
       tab === "settings" ? h(SettingsTab, {
         status,
         settings,
         saving,
+        error: settingsErr,
+        onRetry: loadSettings,
         onReload: loadSettings,
         onSave: saveSettings,
         onSaveKey: saveKey,

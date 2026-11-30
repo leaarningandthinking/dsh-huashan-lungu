@@ -430,12 +430,131 @@ function restartServers(ctx, config) {
 
 // src/prompts/masters.ts
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join as join2 } from "node:path";
 import { fileURLToPath } from "node:url";
+
+// src/store.ts
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+function dshHome(env = process.env) {
+  return env.DSH_HOME || join(homedir(), ".dsh");
+}
+var Store = class {
+  root;
+  runsDir;
+  seq = 0;
+  chains = /* @__PURE__ */ new Map();
+  constructor(root = join(dshHome(), "huashan-lungu")) {
+    this.root = root;
+    this.runsDir = join(root, "runs");
+  }
+  async ensure() {
+    await mkdir(this.runsDir, { recursive: true });
+  }
+  async readJson(file) {
+    try {
+      const raw = await readFile(file, "utf8");
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  async writeJson(file, value) {
+    const previous = this.chains.get(file) ?? Promise.resolve();
+    const next = previous.catch(() => {
+    }).then(() => this.writeJsonAtomic(file, value));
+    this.chains.set(file, next);
+    void next.catch(() => {
+    }).then(() => {
+      if (this.chains.get(file) === next) this.chains.delete(file);
+    });
+    return next;
+  }
+  async writeJsonAtomic(file, value) {
+    await this.ensure();
+    this.seq += 1;
+    const tmp = `${file}.${process.pid}.${this.seq}.tmp`;
+    try {
+      await writeFile(tmp, `${JSON.stringify(value, null, 2)}
+`, "utf8");
+      await rename(tmp, file);
+    } catch (error) {
+      void unlink(tmp).catch(() => {
+      });
+      throw error;
+    }
+  }
+  async readSettings() {
+    return this.readJson(join(this.root, "settings.json"));
+  }
+  async writeSettings(value) {
+    await this.writeJson(join(this.root, "settings.json"), value);
+  }
+  async readRun(id) {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
+    return this.readJson(join(this.runsDir, `${id}.json`));
+  }
+  async writeRun(id, value) {
+    await this.writeJson(join(this.runsDir, `${id}.json`), value);
+  }
+  async deleteRun(id) {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return false;
+    try {
+      await unlink(join(this.runsDir, `${id}.json`));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  /** 最近的任务列表：按文件修改时间倒序，只回摘要，不回整份报告。 */
+  async listRuns(limit = 30) {
+    await this.ensure();
+    let names = [];
+    try {
+      names = (await readdir(this.runsDir)).filter((name2) => name2.endsWith(".json"));
+    } catch {
+      return [];
+    }
+    const sorted = await Promise.all(
+      names.map(async (name2) => {
+        try {
+          const { stat } = await import("node:fs/promises");
+          const info = await stat(join(this.runsDir, name2));
+          return { name: name2, mtime: info.mtimeMs };
+        } catch {
+          return { name: name2, mtime: 0 };
+        }
+      })
+    );
+    sorted.sort((a, b) => b.mtime - a.mtime);
+    const out = [];
+    for (const item of sorted.slice(0, limit)) {
+      const run = await this.readJson(join(this.runsDir, item.name));
+      if (!run) continue;
+      out.push({
+        id: run.id,
+        status: run.status,
+        mode: run.mode,
+        createdAt: run.createdAt,
+        updatedAt: run.updatedAt,
+        codes: run.codes,
+        names: run.names,
+        masters: run.masters,
+        summary: run.summary,
+        stage: run.stage
+      });
+    }
+    return out;
+  }
+};
+
+// src/prompts/masters.ts
 var SCHOOL_LABEL = {
   huaren: "\u534E\u4EBA\u4E94\u7EDD",
   western: "\u6B27\u7F8E\u4E03\u96C4",
-  technical: "\u6280\u672F\u56DB\u6770"
+  technical: "\u6280\u672F\u56DB\u6770",
+  custom: "\u81EA\u5B9A\u4E49"
 };
 function meta(slug, name2, school, sort, aliases = []) {
   return { slug, name: name2, aliases: [name2, ...aliases], school, schoolLabel: SCHOOL_LABEL[school], sort };
@@ -458,12 +577,38 @@ var MASTERS = [
   meta("murphy", "\u7EA6\u7FF0\xB7\u58A8\u83F2", "technical", 15, ["\u7EA6\u7FF0-\u58A8\u83F2", "\u58A8\u83F2"]),
   meta("livermore", "\u6770\u897F\xB7\u5229\u5F17\u83AB\u5C14", "technical", 16, ["\u6770\u897F-\u5229\u5F17\u83AB\u5C14", "\u5229\u5F17\u83AB\u5C14"])
 ];
+function customMastersPath() {
+  return join2(dshHome(), "huashan-lungu", "custom-masters.json");
+}
+function loadCustomMasters() {
+  try {
+    const raw = readFileSync(customMastersPath(), "utf8");
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => Boolean(item) && typeof item === "object").filter((item) => typeof item.slug === "string" && item.slug !== "" && typeof item.name === "string");
+  } catch {
+    return [];
+  }
+}
+function customMetas() {
+  return loadCustomMasters().map((item, index) => ({
+    slug: item.slug,
+    name: item.name,
+    aliases: [item.name, ...item.aliases ?? []].filter(Boolean),
+    school: "custom",
+    schoolLabel: item.schoolLabel && item.schoolLabel.trim() !== "" ? item.schoolLabel.trim() : SCHOOL_LABEL.custom,
+    sort: 100 + index
+  }));
+}
+function allMetas() {
+  return [...MASTERS, ...customMetas()];
+}
 function getMeta(slug) {
-  return MASTERS.find((item) => item.slug === slug);
+  return allMetas().find((item) => item.slug === slug);
 }
 function findMetaByName(name2) {
   const target = name2.trim();
-  return MASTERS.find((item) => item.aliases.includes(target) || item.name === target);
+  return allMetas().find((item) => item.aliases.includes(target) || item.name === target);
 }
 var HEADING_RE = /^### ([^\n]+?) · (.+)$/gm;
 function splitSections(md) {
@@ -496,7 +641,7 @@ function escapeRe(input) {
 var cache = null;
 function mastersPath() {
   const here = dirname(fileURLToPath(import.meta.url));
-  return join(here, "..", "assets", "masters.md");
+  return join2(here, "..", "assets", "masters.md");
 }
 function loadSections() {
   if (cache) return cache;
@@ -527,10 +672,25 @@ function loadSections() {
   cache = map;
   return map;
 }
+function customSection(slug) {
+  const record = loadCustomMasters().find((item) => item.slug === slug);
+  if (!record) return void 0;
+  return {
+    slug: record.slug,
+    name: record.name,
+    tagline: record.tagline ?? "",
+    methodology: record.methodology?.trim() || record.persona?.trim() || "\uFF08\u7528\u6237\u672A\u586B\u65B9\u6CD5\u8BBA\uFF09",
+    keywords: (record.keywords ?? []).filter(Boolean),
+    quotes: [],
+    checkpoints: (record.checkpoints ?? []).filter(Boolean),
+    typicalCritique: "",
+    outputStyle: record.persona?.trim() || ""
+  };
+}
 function buildMasterSystemPrompt(slug) {
   const metaRow = getMeta(slug);
   if (!metaRow) throw new Error(`\u672A\u77E5\u7684\u5927\u5E08 slug\uFF1A${slug}`);
-  const section = loadSections().get(slug);
+  const section = loadSections().get(slug) ?? customSection(slug);
   if (!section) {
     return `# \u4F60\u662F ${metaRow.name}
 
@@ -585,11 +745,335 @@ ${section.outputStyle}
 }
 function listMasters() {
   const sections = loadSections();
-  return MASTERS.slice().sort((a, b) => a.sort - b.sort).map((item) => ({
-    ...item,
-    tagline: sections.get(item.slug)?.tagline ?? "",
-    keywords: sections.get(item.slug)?.keywords.slice(0, 4) ?? []
-  }));
+  const custom = loadCustomMasters();
+  const bySlug = new Map(custom.map((item) => [item.slug, item]));
+  return allMetas().slice().sort((a, b) => a.sort - b.sort).map((item) => {
+    const own = bySlug.get(item.slug);
+    return {
+      ...item,
+      tagline: sections.get(item.slug)?.tagline ?? own?.tagline ?? "",
+      keywords: sections.get(item.slug)?.keywords.slice(0, 4) ?? (own?.keywords ?? []).slice(0, 4),
+      custom: Boolean(own),
+      // 编辑时要回填完整内容，而面板列表只需要摘要，所以把原文一并带上。
+      customDetail: own ?? null
+    };
+  });
+}
+
+// src/custom-masters.ts
+import { mkdir as mkdir2, rename as rename2, unlink as unlink2, writeFile as writeFile2 } from "node:fs/promises";
+import { dirname as dirname2 } from "node:path";
+var MAX_ITEMS = 50;
+var LIMIT = {
+  name: 24,
+  tagline: 60,
+  methodology: 2e3,
+  persona: 4e3,
+  keyword: 20,
+  checkpoint: 120
+};
+function clean(value, limit) {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff]/g, " ").replace(/\s+/g, " ").trim().slice(0, limit);
+}
+function cleanList(value, limit, max) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const item of value) {
+    const text3 = clean(item, limit);
+    if (text3 !== "" && !out.includes(text3)) out.push(text3);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+function normalizeMaster(input, existingSlug) {
+  const raw = input ?? {};
+  const name2 = clean(raw.name, LIMIT.name);
+  if (name2 === "") return { ok: false, error: "\u5927\u5E08\u540D\u79F0\u4E0D\u80FD\u4E3A\u7A7A" };
+  const methodology = clean(raw.methodology, LIMIT.methodology);
+  const persona = clean(raw.persona, LIMIT.persona);
+  if (methodology === "" && persona === "") {
+    return { ok: false, error: "\u81F3\u5C11\u586B\u4E00\u6BB5\u65B9\u6CD5\u8BBA\u6216\u4EBA\u683C\u63CF\u8FF0\uFF0C\u5426\u5219\u4E0A\u53F0\u53EA\u80FD\u590D\u8FF0\u901A\u7528\u5957\u8BDD" };
+  }
+  const slug = existingSlug && existingSlug !== "" ? existingSlug : `c${Date.now().toString(36)}`;
+  return {
+    ok: true,
+    value: {
+      slug,
+      name: name2,
+      aliases: cleanList(raw.aliases, LIMIT.name, 6).filter((item) => item !== name2),
+      tagline: clean(raw.tagline, LIMIT.tagline),
+      keywords: cleanList(raw.keywords, LIMIT.keyword, 8),
+      methodology,
+      checkpoints: cleanList(raw.checkpoints, LIMIT.checkpoint, 10),
+      persona,
+      schoolLabel: clean(raw.schoolLabel, LIMIT.name)
+    }
+  };
+}
+async function writeAll(list) {
+  const file = customMastersPath();
+  await mkdir2(dirname2(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  await writeFile2(tmp, `${JSON.stringify(list, null, 2)}
+`, "utf8");
+  await rename2(tmp, file);
+}
+async function saveCustomMaster(input, slug) {
+  const list = loadCustomMasters();
+  const editing = slug && slug !== "" ? list.find((item) => item.slug === slug) : void 0;
+  if (slug && slug !== "" && !editing) {
+    return { ok: false, error: "\u53EA\u80FD\u7F16\u8F91\u81EA\u5B9A\u4E49\u5927\u5E08" };
+  }
+  if (!editing && list.length >= MAX_ITEMS) return { ok: false, error: `\u81EA\u5B9A\u4E49\u5927\u5E08\u6700\u591A ${MAX_ITEMS} \u4F4D` };
+  const normalized = normalizeMaster(input, editing?.slug);
+  if (!normalized.ok) return { ok: false, error: normalized.error };
+  const next = editing ? list.map((item) => item.slug === editing.slug ? normalized.value : item) : [...list, normalized.value];
+  await writeAll(next);
+  return { ok: true, value: normalized.value, total: next.length };
+}
+async function deleteCustomMaster(slug) {
+  const list = loadCustomMasters();
+  const next = list.filter((item) => item.slug !== slug);
+  if (next.length === list.length) return { ok: false, total: list.length };
+  if (next.length === 0) {
+    try {
+      await unlink2(customMastersPath());
+    } catch {
+    }
+    return { ok: true, total: 0 };
+  }
+  await writeAll(next);
+  return { ok: true, total: next.length };
+}
+
+// src/short.ts
+function round(value, digits = 2) {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
+function masOf(series, window) {
+  const out = [];
+  for (let i = window - 1; i < series.close.length; i += 1) {
+    const slice = series.close.slice(i - window + 1, i + 1);
+    if (slice.some((item) => typeof item !== "number")) continue;
+    out.push(slice.reduce((sum, item) => sum + item, 0) / window);
+  }
+  return out;
+}
+function judgeTrend(summary, series) {
+  const { ma5, ma20, ma60 } = summary;
+  const ma20s = masOf(series, 20);
+  const slope20 = ma20s.length >= 6 ? ma20s[ma20s.length - 1] - ma20s[ma20s.length - 6] : null;
+  if (ma5 === null || ma20 === null) {
+    return { label: "\u6570\u636E\u4E0D\u8DB3", tone: "neutral", ma5, ma20, ma60, slope20, detail: "\u65E5\u7EBF\u4E0D\u8DB3\uFF0C\u65E0\u6CD5\u5224\u65AD\u5747\u7EBF\u7ED3\u6784" };
+  }
+  let label = "\u5747\u7EBF\u7EA0\u7F20";
+  let tone = "neutral";
+  if (ma60 !== null && ma5 > ma20 && ma20 > ma60) {
+    label = "\u591A\u5934\u6392\u5217";
+    tone = "good";
+  } else if (ma60 !== null && ma5 < ma20 && ma20 < ma60) {
+    label = "\u7A7A\u5934\u6392\u5217";
+    tone = "warn";
+  }
+  const slopeText = slope20 === null ? "\u659C\u7387\u4E0D\u53EF\u7B97" : slope20 > 0 ? `MA20 \u4E94\u65E5\u4E0A\u884C ${round(slope20)}` : slope20 < 0 ? `MA20 \u4E94\u65E5\u65E5\u4E0B\u884C ${round(Math.abs(slope20))}` : "MA20 \u8D70\u5E73";
+  const parts = [`MA5 ${round(ma5)}`, `MA20 ${round(ma20)}`, ma60 === null ? "MA60 \u7F3A\u5931" : `MA60 ${round(ma60)}`, slopeText];
+  if (label === "\u5747\u7EBF\u7EA0\u7F20" && slope20 !== null) {
+    tone = slope20 > 0 ? "neutral" : "warn";
+  }
+  return { label, tone, ma5, ma20, ma60, slope20, detail: parts.join("\u3000") };
+}
+function judgeStage(summary, series) {
+  const window = Math.min(60, series.close.length);
+  if (window < 20) {
+    return { label: "\u6570\u636E\u4E0D\u8DB3", tone: "neutral", posPct: null, high: null, low: null, window, detail: "\u4E0D\u8DB3 20 \u4E2A\u4EA4\u6613\u65E5\uFF0C\u533A\u95F4\u4F4D\u7F6E\u4E0D\u53EF\u7B97" };
+  }
+  const slice = series.close.slice(series.close.length - window);
+  const high = Math.max(...slice);
+  const low = Math.min(...slice);
+  const last = summary.lastClose;
+  const posPct = high === low ? 50 : (last - low) / (high - low) * 100;
+  let label = "\u533A\u95F4\u4E2D\u4F4D";
+  let tone = "neutral";
+  if (posPct >= 75) {
+    label = "\u63A5\u8FD1\u533A\u95F4\u4E0A\u6CBF";
+    tone = "warn";
+  } else if (posPct <= 25) {
+    label = "\u63A5\u8FD1\u533A\u95F4\u4E0B\u6CBF";
+    tone = "good";
+  }
+  return {
+    label,
+    tone,
+    posPct: round(posPct, 1),
+    high: round(high),
+    low: round(low),
+    window,
+    detail: `\u8FD1 ${window} \u65E5\u533A\u95F4 ${round(low)}\u2013${round(high)}\uFF0C\u73B0\u4EF7\u5904\u4E8E ${round(posPct, 1)}% \u4F4D\u7F6E`
+  };
+}
+function judgeMomentum(summary) {
+  const rsi2 = summary.rsi14;
+  let rsiLabel = "\u4E0D\u53EF\u7B97";
+  if (rsi2 !== null) {
+    if (rsi2 >= 80) rsiLabel = "\u4E25\u91CD\u8D85\u4E70";
+    else if (rsi2 >= 70) rsiLabel = "\u8D85\u4E70";
+    else if (rsi2 <= 20) rsiLabel = "\u4E25\u91CD\u8D85\u5356";
+    else if (rsi2 <= 30) rsiLabel = "\u8D85\u5356";
+    else if (rsi2 >= 55) rsiLabel = "\u504F\u5F3A";
+    else if (rsi2 <= 45) rsiLabel = "\u504F\u5F31";
+    else rsiLabel = "\u4E2D\u6027";
+  }
+  const hist = summary.macdHist;
+  const macdLabel = hist === null ? "\u4E0D\u53EF\u7B97" : hist > 0 ? summary.macdDiff !== null && summary.macdDea !== null && summary.macdDiff > summary.macdDea ? "\u591A\u5934\u52A8\u80FD" : "\u52A8\u80FD\u4FEE\u590D" : summary.macdDiff !== null && summary.macdDea !== null && summary.macdDiff < summary.macdDea ? "\u7A7A\u5934\u52A8\u80FD" : "\u52A8\u80FD\u8870\u51CF";
+  const parts = [
+    rsi2 === null ? "RSI \u4E0D\u53EF\u7B97" : `RSI14 ${round(rsi2, 1)}\uFF08${rsiLabel}\uFF09`,
+    hist === null ? "MACD \u4E0D\u53EF\u7B97" : `MACD \u67F1 ${round(hist, 3)}\uFF08${macdLabel}\uFF09`,
+    summary.changePct5d === null ? "5 \u65E5\u6DA8\u5E45\u7F3A\u5931" : `5 \u65E5 ${round(summary.changePct5d)}%`,
+    summary.changePct20d === null ? "20 \u65E5\u6DA8\u5E45\u7F3A\u5931" : `20 \u65E5 ${round(summary.changePct20d)}%`
+  ];
+  return {
+    rsi14: rsi2 === null ? null : round(rsi2, 1),
+    rsiLabel,
+    macdLabel,
+    macdHist: hist,
+    chg5: summary.changePct5d,
+    chg20: summary.changePct20d,
+    detail: parts.join("\u3000")
+  };
+}
+function judgeVolume(summary) {
+  if (summary.latestVolume === null || summary.volumeMa20 === null) {
+    return {
+      available: false,
+      ratio: null,
+      ma20: summary.volumeMa20,
+      label: "\u91CF\u80FD\u7F3A\u5931",
+      note: "\u8FD9\u4E2A\u6570\u636E\u6E90\u7684\u65E5\u7EBF\u4E0D\u542B\u6210\u4EA4\u91CF\uFF0C\u91CF\u6BD4\u4E0E\u91CF\u4EF7\u914D\u5408\u65E0\u6CD5\u5224\u65AD\u2014\u2014\u4E0D\u505A\u63A8\u6D4B"
+    };
+  }
+  const ratio = summary.volumeRatioVs20d ?? (summary.volumeMa20 === 0 ? null : summary.latestVolume / summary.volumeMa20);
+  return {
+    available: true,
+    ratio: ratio === null ? null : round(ratio, 2),
+    ma20: summary.volumeMa20,
+    label: ratio === null ? "\u4E0D\u53EF\u7B97" : ratio >= 2 ? "\u663E\u8457\u653E\u91CF" : ratio >= 1.3 ? "\u6E29\u548C\u653E\u91CF" : ratio <= 0.6 ? "\u660E\u663E\u7F29\u91CF" : "\u91CF\u80FD\u5E73\u7A33",
+    note: ratio === null ? "20 \u65E5\u5747\u91CF\u4E3A 0\uFF0C\u65E0\u6CD5\u6BD4\u8F83" : `\u91CF\u6BD4 ${round(ratio, 2)}\uFF08\u5BF9 20 \u65E5\u5747\u91CF\uFF09`
+  };
+}
+function buildLevels(summary, stage, price2) {
+  const out = [];
+  const push = (label, value, kind, from) => {
+    if (value === null || !Number.isFinite(value) || value <= 0) return;
+    if (out.some((item) => Math.abs(item.value - value) < 0.01 && item.kind === kind)) return;
+    out.push({ label, value: round(value), kind, from });
+  };
+  const ref = price2 ?? summary.lastClose;
+  const near = (value) => value !== null && Math.abs(value - ref) / ref < 0.12;
+  push("MA5", summary.ma5, summary.ma5 !== null && summary.ma5 <= ref ? "support" : "resistance", "\u5747\u7EBF");
+  push("MA20", summary.ma20, summary.ma20 !== null && summary.ma20 <= ref ? "support" : "resistance", "\u5747\u7EBF");
+  push("MA60", summary.ma60, summary.ma60 !== null && summary.ma60 <= ref ? "support" : "resistance", "\u5747\u7EBF");
+  push(`${stage.window} \u65E5\u9AD8\u70B9`, stage.high, "resistance", "\u533A\u95F4");
+  push(`${stage.window} \u65E5\u4F4E\u70B9`, stage.low, "support", "\u533A\u95F4");
+  const step = ref >= 500 ? 50 : ref >= 100 ? 10 : ref >= 20 ? 5 : 1;
+  const lower = Math.floor(ref / step) * step;
+  const upper = Math.ceil(ref / step) * step;
+  if (lower > 0 && Math.abs(ref - lower) / ref <= 0.05) push(`${lower} \u5143\u5173\u53E3`, lower, "support", "\u6574\u6570\u5173\u53E3");
+  if (Math.abs(upper - ref) / ref <= 0.05) push(`${upper} \u5143\u5173\u53E3`, upper, "resistance", "\u6574\u6570\u5173\u53E3");
+  return out.filter((item) => item.kind === "reference" || near(item.value) || item.from === "\u6574\u6570\u5173\u53E3").sort((a, b) => b.value - a.value);
+}
+function buildPlan(input) {
+  const plan = [];
+  const { trend, stage, momentum, volume, levels, price: price2 } = input;
+  const ma20 = levels.find((item) => item.label === "MA20");
+  if (ma20 && price2 !== null) {
+    plan.push({
+      when: `\u56DE\u8E29 MA20\uFF08\u7EA6 ${ma20.value}\uFF09`,
+      then: volume.available ? "\u770B\u662F\u5426\u7F29\u91CF\u6B62\u8DCC\uFF1A\u7F29\u91CF\u5B88\u4F4F\u7B97\u6B63\u5E38\u56DE\u8E29\uFF0C\u653E\u91CF\u8DCC\u7834\u6309\u7ED3\u6784\u8D70\u574F\u5904\u7406" : "\u770B\u6536\u76D8\u80FD\u5426\u7AD9\u56DE MA20 \u4E0A\u65B9\uFF1B\u8FD9\u4E2A\u6E90\u6CA1\u6709\u6210\u4EA4\u91CF\uFF0C\u91CF\u4EF7\u5173\u7CFB\u5148\u4E0D\u505A\u5224\u65AD",
+      tone: "neutral"
+    });
+  }
+  if (stage.high !== null && price2 !== null) {
+    plan.push({
+      when: `\u5411\u4E0A\u8BD5\u63A2\u533A\u95F4\u9AD8\u70B9\uFF08${stage.high}\uFF09`,
+      then: volume.available ? "\u9700\u8981\u653E\u91CF\u7A81\u7834\u624D\u7B97\u6709\u6548\uFF1B\u7F29\u91CF\u5047\u7A81\u7834\u5E38\u89C1\u4E8E\u533A\u95F4\u4E0A\u6CBF\uFF0C\u7834\u4F4D\u540E\u56DE\u843D\u6982\u7387\u9AD8" : "\u53EA\u770B\u6536\u76D8\u4EF7\u662F\u5426\u7AD9\u7A33\uFF0C\u91CF\u80FD\u65E0\u6CD5\u9A8C\u8BC1\uFF0C\u7A81\u7834\u7684\u53EF\u9760\u6027\u8981\u6253\u6298",
+      tone: "good"
+    });
+  }
+  if (stage.low !== null) {
+    plan.push({
+      when: `\u8DCC\u7834\u533A\u95F4\u4F4E\u70B9\uFF08${stage.low}\uFF09`,
+      then: "\u77ED\u7EBF\u7ED3\u6784\u8F6C\u5F31\uFF0C\u5148\u770B\u53CD\u62BD\u80FD\u5426\u6536\u56DE\uFF0C\u518D\u8C08\u522B\u7684\u903B\u8F91",
+      tone: "warn"
+    });
+  }
+  if (momentum.rsi14 !== null) {
+    if (momentum.rsi14 >= 70) {
+      plan.push({ when: `RSI14 \u5DF2\u5728 ${momentum.rsi14}\uFF08${momentum.rsiLabel}\uFF09`, then: "\u8FFD\u9AD8\u7684\u5BB9\u9519\u5F88\u4F4E\uFF0C\u7B49\u56DE\u8E29\u6216\u6A2A\u76D8\u6D88\u5316\u66F4\u7A33", tone: "warn" });
+    } else if (momentum.rsi14 <= 30) {
+      plan.push({ when: `RSI14 \u964D\u5230 ${momentum.rsi14}\uFF08${momentum.rsiLabel}\uFF09`, then: "\u8D85\u5356\u53EA\u8BF4\u660E\u8DCC\u5F97\u6025\uFF0C\u4E0D\u7B49\u4E8E\u89C1\u5E95\uFF1B\u7B49\u5747\u7EBF\u8D70\u5E73\u518D\u770B\u627F\u63A5", tone: "neutral" });
+    }
+  }
+  if (trend.slope20 !== null) {
+    plan.push({
+      when: trend.slope20 > 0 ? `MA20 \u4ECD\u5728\u4E0A\u884C\uFF08\u4E94\u65E5 +${round(trend.slope20)}\uFF09` : `MA20 \u5DF2\u8F6C\u4E0B\u884C\uFF08\u4E94\u65E5 ${round(trend.slope20)}\uFF09`,
+      then: trend.slope20 > 0 ? "\u8D8B\u52BF\u7ED3\u6784\u8FD8\u5728\uFF0C\u56DE\u8E29\u7C7B\u673A\u4F1A\u4F18\u5148\u4E8E\u8FFD\u6DA8" : "\u53CD\u62BD\u5F53\u51CF\u4ED3\u7A97\u53E3\u770B\u5F85\uFF0C\u522B\u628A\u53CD\u5F39\u5F53\u8D8B\u52BF\u53CD\u8F6C",
+      tone: trend.slope20 > 0 ? "good" : "warn"
+    });
+  }
+  return plan.slice(0, 5);
+}
+function buildShortReport(data) {
+  const technical = data.technical;
+  const price2 = data.quote?.price ?? technical?.summary.lastClose ?? null;
+  const warnings = [...data.warnings ?? []];
+  if (!technical) {
+    return {
+      code: data.code,
+      name: data.name,
+      asOf: data.quote?.fetchedAt ?? "",
+      price: price2,
+      changePct: data.quote?.changePct ?? null,
+      priceNote: data.quote?.priceNote ?? null,
+      trend: { label: "\u65E0\u6570\u636E", tone: "neutral", ma5: null, ma20: null, ma60: null, slope20: null, detail: "\u6CA1\u6709\u53D6\u5230\u65E5\u7EBF\uFF0C\u77ED\u7EBF\u5224\u65AD\u65E0\u6CD5\u8FDB\u884C" },
+      stage: { label: "\u65E0\u6570\u636E", tone: "neutral", posPct: null, high: null, low: null, window: 0, detail: "\u6CA1\u6709\u53D6\u5230\u65E5\u7EBF" },
+      momentum: { rsi14: null, rsiLabel: "\u65E0\u6570\u636E", macdLabel: "\u65E0\u6570\u636E", macdHist: null, chg5: null, chg20: null, detail: "\u6CA1\u6709\u53D6\u5230\u65E5\u7EBF" },
+      volume: { available: false, ratio: null, ma20: null, label: "\u65E0\u6570\u636E", note: "\u6CA1\u6709\u53D6\u5230\u65E5\u7EBF" },
+      levels: [],
+      plan: [],
+      warnings: [...warnings, "\u65E5\u7EBF\u4E3A\u7A7A\uFF1A\u77ED\u7EBF\u8BCA\u80A1\u9700\u8981\u81F3\u5C11 20 \u4E2A\u4EA4\u6613\u65E5\u7684\u6536\u76D8\u4EF7"],
+      sources: data.sources ?? {},
+      generatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+  }
+  const summary = technical.summary;
+  const trend = judgeTrend(summary, technical.series);
+  const stage = judgeStage(summary, technical.series);
+  const momentum = judgeMomentum(summary);
+  const volume = judgeVolume(summary);
+  const levels = buildLevels(summary, stage, price2);
+  const plan = buildPlan({ trend, stage, momentum, volume, levels, price: price2 });
+  if (!volume.available && !warnings.some((item) => item.includes("\u91CF\u80FD"))) {
+    warnings.push("\u91CF\u80FD\u6570\u636E\u7F3A\u5931\uFF1A\u91CF\u6BD4\u3001\u91CF\u4EF7\u914D\u5408\u672A\u53C2\u4E0E\u5224\u65AD");
+  }
+  return {
+    code: data.code,
+    name: data.name,
+    asOf: summary.lastDate,
+    price: price2,
+    changePct: data.quote?.changePct ?? null,
+    priceNote: data.quote?.priceNote ?? null,
+    trend,
+    stage,
+    momentum,
+    volume,
+    levels,
+    plan,
+    warnings,
+    sources: data.sources ?? {},
+    generatedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
 }
 
 // src/parse.ts
@@ -734,11 +1218,45 @@ function tryFetchTransport(ctx, routes) {
   const fetchObj = connection?.fetch;
   const register = fetchObj?.register?.bind(fetchObj);
   if (typeof register !== "function") return false;
-  for (const route of routes) {
+  const collapsed = collapseRoutes(routes);
+  for (const route of collapsed) {
     ctx.effect(() => register(route), `huashan-lungu: route ${route.path} ${route.methods.join(",")}`);
   }
-  console.info(`${TAG} \u9762\u677F\u63A5\u53E3\u5DF2\u5C31\u7EEA\uFF08connection.fetch\uFF09\uFF1A${BASE}/*`);
+  console.info(`${TAG} \u9762\u677F\u63A5\u53E3\u5DF2\u5C31\u7EEA\uFF08connection.fetch\uFF09\uFF1A${BASE}/* ${collapsed.length} \u6761`);
   return true;
+}
+function collapseRoutes(routes) {
+  const byPath = /* @__PURE__ */ new Map();
+  for (const route of routes) {
+    const list = byPath.get(route.path);
+    if (list) list.push(route);
+    else byPath.set(route.path, [route]);
+  }
+  const out = [];
+  for (const [path, group] of byPath) {
+    if (group.length === 1) {
+      out.push(group[0]);
+      continue;
+    }
+    const methods = [...new Set(group.flatMap((route) => route.methods))];
+    out.push({
+      path,
+      methods,
+      requestBody: group.map((route) => route.requestBody).join(" | "),
+      fetch: async (request2) => {
+        const method = request2.method.toUpperCase();
+        const hit = group.find((route) => route.methods.includes(method));
+        if (!hit) {
+          return Response.json(
+            { ok: false, error: `\u65B9\u6CD5\u4E0D\u5141\u8BB8\uFF1A${method} ${path}` },
+            { status: 405, headers: { ...NO_STORE, allow: methods.join(", ") } }
+          );
+        }
+        return hit.fetch(request2);
+      }
+    });
+  }
+  return out;
 }
 function tryWebServerTransport(ctx, routes) {
   const webServer = ctx.get("webServer");
@@ -835,7 +1353,7 @@ function readNodeBody(req) {
   });
 }
 function buildRoutes(runtime) {
-  return [
+  return collapseRoutes([
     {
       path: `${BASE}/status`,
       methods: ["GET"],
@@ -933,6 +1451,22 @@ function buildRoutes(runtime) {
       }
     },
     {
+      path: `${BASE}/short`,
+      methods: ["GET"],
+      requestBody: "buffered",
+      fetch: async (request2) => {
+        try {
+          const code = query(request2, "code");
+          if (code === void 0) return bad("\u7F3A\u5C11 code");
+          if (!/^\d{6}$/.test(code)) return bad("code \u5FC5\u987B\u662F 6 \u4F4D A \u80A1\u4EE3\u7801");
+          const data = await runtime.registry.collect(code, { days: 90, newsLimit: 0, skip: ["finance", "news", "sentiment"] });
+          return ok(buildShortReport(data));
+        } catch (error) {
+          return fail(error);
+        }
+      }
+    },
+    {
       path: `${BASE}/search`,
       methods: ["GET"],
       requestBody: "buffered",
@@ -953,6 +1487,32 @@ function buildRoutes(runtime) {
       fetch: async () => {
         try {
           return ok(listMasters());
+        } catch (error) {
+          return fail(error);
+        }
+      }
+    },
+    {
+      // 与 GET /masters 同路径，collapseRoutes 会把方法并成一条；
+      // 宿主拒绝「同路径注册两次」，拆开写会把整块接口一起带下去。
+      path: `${BASE}/masters`,
+      methods: ["POST", "DELETE"],
+      requestBody: "buffered",
+      fetch: async (request2) => {
+        try {
+          if (request2.method === "DELETE") {
+            const slug2 = query(request2, "slug") ?? "";
+            if (slug2 === "") return bad("\u7F3A\u5C11 slug");
+            const result2 = await deleteCustomMaster(slug2);
+            if (!result2.ok) return bad("\u6CA1\u627E\u5230\u8FD9\u4F4D\u5927\u5E08\uFF08\u5185\u7F6E\u7684\u4E0D\u80FD\u5220\uFF09", 404);
+            return ok({ deleted: slug2, total: result2.total });
+          }
+          const payload = await readBody(request2);
+          const slug = typeof payload.slug === "string" ? payload.slug.trim() : "";
+          const result = await saveCustomMaster(payload, slug);
+          if (!result.ok) return bad(result.error);
+          console.info(`${TAG} \u81EA\u5B9A\u4E49\u5927\u5E08\u5DF2\u4FDD\u5B58\uFF1A${result.value.name}\uFF08\u5171 ${result.total} \u4F4D\uFF09`);
+          return ok(result.value);
         } catch (error) {
           return fail(error);
         }
@@ -1147,7 +1707,7 @@ function buildRoutes(runtime) {
         }
       }
     }
-  ];
+  ]);
 }
 async function buildStatus(runtime) {
   const sources = runtime.registry.describe().map((item) => ({
@@ -1295,8 +1855,8 @@ function sanitizeSettings(payload) {
 
 // src/datasource/cx.ts
 import { existsSync, readFileSync as readFileSync2 } from "node:fs";
-import { homedir } from "node:os";
-import { join as join2 } from "node:path";
+import { homedir as homedir2 } from "node:os";
+import { join as join3 } from "node:path";
 function dateOf(value) {
   if (typeof value === "number" && Number.isFinite(value)) {
     const ms = value > 1e11 ? value : value * 1e3;
@@ -1325,7 +1885,7 @@ function readLocalKey() {
   const env = process.env.CXZQ_API_KEY;
   if (typeof env === "string" && env.startsWith("CXZQ_")) return env;
   try {
-    const path = join2(homedir(), ".config", "caixin", "config.json");
+    const path = join3(homedir2(), ".config", "caixin", "config.json");
     if (!existsSync(path)) return "";
     const raw = JSON.parse(readFileSync2(path, "utf8"));
     const key = raw.CXZQ_API_KEY;
@@ -2328,6 +2888,7 @@ var DataRegistry = class {
     const days = options.days ?? 120;
     const newsLimit = options.newsLimit ?? 10;
     const maxAge = options.maxAgeMs;
+    const skip = new Set(options.skip ?? []);
     const providers = this.providers();
     const warnings = [];
     const sources = {};
@@ -2363,7 +2924,7 @@ var DataRegistry = class {
       }
     }
     let finance = [];
-    for (const provider of providers) {
+    for (const provider of skip.has("finance") ? [] : providers) {
       try {
         const rows = await this.cached(`finance:${provider.id}:${code}`, TTL.finance, maxAge, () => provider.finance(code));
         if (rows.length > 0) {
@@ -2376,7 +2937,7 @@ var DataRegistry = class {
       }
     }
     let sentiment = null;
-    for (const provider of providers) {
+    for (const provider of skip.has("sentiment") ? [] : providers) {
       try {
         const got = await this.cached(`sentiment:${provider.id}:${code}`, TTL.sentiment, maxAge, () => provider.sentiment(code));
         if (got) {
@@ -2389,7 +2950,7 @@ var DataRegistry = class {
       }
     }
     let news = [];
-    for (const provider of providers) {
+    for (const provider of skip.has("news") ? [] : providers) {
       try {
         const rows = await this.cached(`news:${provider.id}:${code}`, TTL.news, maxAge, () => provider.news(code, newsLimit));
         if (rows.length > 0) {
@@ -2406,9 +2967,9 @@ var DataRegistry = class {
     const missing = [];
     if (!quote) missing.push("\u884C\u60C5");
     if (!technical) missing.push("\u65E5\u7EBF/\u6280\u672F\u6307\u6807");
-    if (finance.length === 0) missing.push("\u8D22\u52A1");
-    if (!sentiment) missing.push("\u60C5\u7EEA");
-    if (news.length === 0) missing.push("\u65B0\u95FB");
+    if (finance.length === 0 && !skip.has("finance")) missing.push("\u8D22\u52A1");
+    if (!sentiment && !skip.has("sentiment")) missing.push("\u60C5\u7EEA");
+    if (news.length === 0 && !skip.has("news")) missing.push("\u65B0\u95FB");
     if (missing.length > 0) warnings.push(`\u672C\u6B21\u672A\u53D6\u5230\uFF1A${missing.join("\u3001")}\uFF08\u76F8\u5173\u6BB5\u843D\u5FC5\u987B\u5199\u660E\u7F3A\u5931\uFF0C\u4E0D\u5F97\u63A8\u6D4B\uFF09`);
     return {
       code,
@@ -3303,7 +3864,7 @@ var Pipeline = class {
     } else {
       this.begin(run, 4, `${run.masters.length} \u4F4D\u5927\u5E08 \xB7 2 \u8F6E`);
       const rounds = 2;
-      for (let round = 1; round <= rounds; round += 1) {
+      for (let round2 = 1; round2 <= rounds; round2 += 1) {
         for (const slug of run.masters) {
           const meta2 = getMeta(slug);
           if (!meta2) continue;
@@ -3315,23 +3876,23 @@ ${turn.text}`).join("\n\n");
             run.researchManager?.text ? `## \u7814\u7A76\u7ECF\u7406\u7684\u5206\u6B67\u5730\u56FE
 ${run.researchManager.text}
 ` : "",
-            round === 1 ? "## \u672C\u8F6E\u8981\u6C42\n\u4F60\u662F\u7B2C 1 \u8F6E\u53D1\u8A00\u3002\u8BF7\u76F4\u63A5\u7ED9\u51FA\u4F60\u5BF9\u4E0A\u8FF0\u6807\u7684\u7684\u5224\u65AD\uFF0C\u4E0D\u5FC5\u56DE\u5E94\u4ED6\u4EBA\u3002" : "",
+            round2 === 1 ? "## \u672C\u8F6E\u8981\u6C42\n\u4F60\u662F\u7B2C 1 \u8F6E\u53D1\u8A00\u3002\u8BF7\u76F4\u63A5\u7ED9\u51FA\u4F60\u5BF9\u4E0A\u8FF0\u6807\u7684\u7684\u5224\u65AD\uFF0C\u4E0D\u5FC5\u56DE\u5E94\u4ED6\u4EBA\u3002" : "",
             previous !== "" ? `## \u5DF2\u53D1\u8A00\u7684\u89C2\u70B9
 ${previous}
 ` : "",
-            round === 2 ? "## \u672C\u8F6E\u8981\u6C42\n\u8FD9\u662F\u7B2C 2 \u8F6E\u3002\u8BF7\u9488\u5BF9\u6027\u56DE\u5E94\u5176\u4ED6\u5927\u5E08\u7684\u5177\u4F53\u89C2\u70B9\uFF08\u7528\u540D\u5B57\u79F0\u547C\uFF09\uFF0C\u5E76\u660E\u786E\u4F60\u662F\u5426\u4FEE\u6B63\u81EA\u5DF1\u7684\u7ACB\u573A\u3002" : ""
+            round2 === 2 ? "## \u672C\u8F6E\u8981\u6C42\n\u8FD9\u662F\u7B2C 2 \u8F6E\u3002\u8BF7\u9488\u5BF9\u6027\u56DE\u5E94\u5176\u4ED6\u5927\u5E08\u7684\u5177\u4F53\u89C2\u70B9\uFF08\u7528\u540D\u5B57\u79F0\u547C\uFF09\uFF0C\u5E76\u660E\u786E\u4F60\u662F\u5426\u4FEE\u6B63\u81EA\u5DF1\u7684\u7ACB\u573A\u3002" : ""
           ].filter(Boolean).join("\n");
           const result = await llm.chat({
             system: buildMasterSystemPrompt(slug),
             user,
             temperature: 0.6,
             maxTokens: 3e3,
-            label: `${meta2.name} \u7B2C ${round} \u8F6E`
+            label: `${meta2.name} \u7B2C ${round2} \u8F6E`
           });
           run.transcript.push({
             slug,
             master: meta2.name,
-            round,
+            round: round2,
             text: result.ok ? result.text : "",
             failed: !result.ok,
             error: result.ok ? void 0 : result.error,
@@ -3465,122 +4026,6 @@ var SettingsStore = class {
       model: patch.model === void 0 ? current.model : { ...current.model, ...patch.model }
     };
     return this.write(next);
-  }
-};
-
-// src/store.ts
-import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
-import { homedir as homedir2 } from "node:os";
-import { join as join3 } from "node:path";
-function dshHome(env = process.env) {
-  return env.DSH_HOME || join3(homedir2(), ".dsh");
-}
-var Store = class {
-  root;
-  runsDir;
-  seq = 0;
-  chains = /* @__PURE__ */ new Map();
-  constructor(root = join3(dshHome(), "huashan-lungu")) {
-    this.root = root;
-    this.runsDir = join3(root, "runs");
-  }
-  async ensure() {
-    await mkdir(this.runsDir, { recursive: true });
-  }
-  async readJson(file) {
-    try {
-      const raw = await readFile(file, "utf8");
-      return JSON.parse(raw);
-    } catch {
-      return null;
-    }
-  }
-  async writeJson(file, value) {
-    const previous = this.chains.get(file) ?? Promise.resolve();
-    const next = previous.catch(() => {
-    }).then(() => this.writeJsonAtomic(file, value));
-    this.chains.set(file, next);
-    void next.catch(() => {
-    }).then(() => {
-      if (this.chains.get(file) === next) this.chains.delete(file);
-    });
-    return next;
-  }
-  async writeJsonAtomic(file, value) {
-    await this.ensure();
-    this.seq += 1;
-    const tmp = `${file}.${process.pid}.${this.seq}.tmp`;
-    try {
-      await writeFile(tmp, `${JSON.stringify(value, null, 2)}
-`, "utf8");
-      await rename(tmp, file);
-    } catch (error) {
-      void unlink(tmp).catch(() => {
-      });
-      throw error;
-    }
-  }
-  async readSettings() {
-    return this.readJson(join3(this.root, "settings.json"));
-  }
-  async writeSettings(value) {
-    await this.writeJson(join3(this.root, "settings.json"), value);
-  }
-  async readRun(id) {
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
-    return this.readJson(join3(this.runsDir, `${id}.json`));
-  }
-  async writeRun(id, value) {
-    await this.writeJson(join3(this.runsDir, `${id}.json`), value);
-  }
-  async deleteRun(id) {
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return false;
-    try {
-      await unlink(join3(this.runsDir, `${id}.json`));
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  /** 最近的任务列表：按文件修改时间倒序，只回摘要，不回整份报告。 */
-  async listRuns(limit = 30) {
-    await this.ensure();
-    let names = [];
-    try {
-      names = (await readdir(this.runsDir)).filter((name2) => name2.endsWith(".json"));
-    } catch {
-      return [];
-    }
-    const sorted = await Promise.all(
-      names.map(async (name2) => {
-        try {
-          const { stat } = await import("node:fs/promises");
-          const info = await stat(join3(this.runsDir, name2));
-          return { name: name2, mtime: info.mtimeMs };
-        } catch {
-          return { name: name2, mtime: 0 };
-        }
-      })
-    );
-    sorted.sort((a, b) => b.mtime - a.mtime);
-    const out = [];
-    for (const item of sorted.slice(0, limit)) {
-      const run = await this.readJson(join3(this.runsDir, item.name));
-      if (!run) continue;
-      out.push({
-        id: run.id,
-        status: run.status,
-        mode: run.mode,
-        createdAt: run.createdAt,
-        updatedAt: run.updatedAt,
-        codes: run.codes,
-        names: run.names,
-        masters: run.masters,
-        summary: run.summary,
-        stage: run.stage
-      });
-    }
-    return out;
   }
 };
 
@@ -4120,6 +4565,7 @@ async function apply(ctx, config = {}) {
 var index_default = { name, inject, apply };
 export {
   apply,
+  buildShortReport,
   index_default as default,
   inject,
   name

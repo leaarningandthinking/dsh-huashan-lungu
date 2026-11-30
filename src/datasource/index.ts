@@ -46,6 +46,11 @@ export interface CollectOptions {
   newsLimit?: number
   /** 超过这个时长就重新取（面板「刷新」按钮会传 0 强制刷新） */
   maxAgeMs?: number
+  /**
+   * 跳过某些数据块。短线诊股只要行情 + 日线，
+   * 不跳的话每点一次都要顺带拉新闻、财务、千股千评，白等好几秒。
+   */
+  skip?: Array<'finance' | 'sentiment' | 'news'>
 }
 
 export class DataRegistry {
@@ -108,6 +113,7 @@ export class DataRegistry {
     const days = options.days ?? 120
     const newsLimit = options.newsLimit ?? 10
     const maxAge = options.maxAgeMs
+    const skip = new Set(options.skip ?? [])
     const providers = this.providers()
     const warnings: string[] = []
     const sources: Record<string, SourceId> = {}
@@ -148,7 +154,7 @@ export class DataRegistry {
     }
 
     let finance: FinancePeriod[] = []
-    for (const provider of providers) {
+    for (const provider of skip.has('finance') ? [] : providers) {
       try {
         const rows = await this.cached<FinancePeriod[]>(`finance:${provider.id}:${code}`, TTL.finance, maxAge, () => provider.finance(code))
         if (rows.length > 0) {
@@ -162,7 +168,7 @@ export class DataRegistry {
     }
 
     let sentiment: Sentiment | null = null
-    for (const provider of providers) {
+    for (const provider of skip.has('sentiment') ? [] : providers) {
       try {
         const got = await this.cached(`sentiment:${provider.id}:${code}`, TTL.sentiment, maxAge, () => provider.sentiment(code))
         if (got) {
@@ -176,7 +182,7 @@ export class DataRegistry {
     }
 
     let news: NewsItem[] = []
-    for (const provider of providers) {
+    for (const provider of skip.has('news') ? [] : providers) {
       try {
         const rows = await this.cached<NewsItem[]>(`news:${provider.id}:${code}`, TTL.news, maxAge, () => provider.news(code, newsLimit))
         if (rows.length > 0) {
@@ -195,9 +201,9 @@ export class DataRegistry {
     const missing: string[] = []
     if (!quote) missing.push('行情')
     if (!technical) missing.push('日线/技术指标')
-    if (finance.length === 0) missing.push('财务')
-    if (!sentiment) missing.push('情绪')
-    if (news.length === 0) missing.push('新闻')
+    if (finance.length === 0 && !skip.has('finance')) missing.push('财务')
+    if (!sentiment && !skip.has('sentiment')) missing.push('情绪')
+    if (news.length === 0 && !skip.has('news')) missing.push('新闻')
     if (missing.length > 0) warnings.push(`本次未取到：${missing.join('、')}（相关段落必须写明缺失，不得推测）`)
 
     return {
