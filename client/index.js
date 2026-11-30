@@ -29,6 +29,44 @@ var useMemo = import_react.useMemo
 
 var MAX_MASTERS = 3
 
+/**
+ * 富时中国A50 成分股（2026-11 审核后 50 只）。
+ *
+ * 只用于输入框示例：随机抽几只填进 placeholder，让用户知道「写代码 + 名字」是什么样。
+ * 不参与取数，也不承诺长期有效——指数每季调仓，这份名单迟早要跟着改。
+ */
+var A50 = [
+  ['600519', '贵州茅台'], ['300750', '宁德时代'], ['600036', '招商银行'],
+  ['601318', '中国平安'], ['000858', '五粮液'], ['600900', '长江电力'],
+  ['002594', '比亚迪'], ['601398', '工商银行'], ['600030', '中信证券'],
+  ['600276', '恒瑞医药'], ['601899', '紫金矿业'],
+  ['601088', '中国神华'], ['603993', '洛阳钼业'], ['002475', '立讯精密'],
+  ['000651', '格力电器'], ['600028', '中国石化'], ['601857', '中国石油'],
+  ['601288', '农业银行'], ['601988', '中国银行'], ['601939', '建设银行'],
+  ['601658', '邮储银行'], ['600000', '浦发银行'], ['601166', '兴业银行'],
+  ['601998', '中信银行'], ['601328', '交通银行'], ['601601', '中国太保'],
+  ['601319', '中国人保'], ['601211', '国泰海通'], ['601816', '京沪高铁'],
+  ['601919', '中远海控'], ['600150', '中国船舶'], ['601225', '陕西煤业'],
+  ['000338', '潍柴动力'], ['601138', '工业富联'], ['688256', '寒武纪'],
+  ['688041', '海光信息'], ['688012', '中微公司'], ['688008', '澜起科技'],
+  ['603986', '兆易创新'], ['002371', '北方华创'], ['300308', '中际旭创'],
+  ['300502', '新易盛'], ['300394', '天孚通信'], ['002384', '东山精密'],
+  ['300476', '胜宏科技'], ['600183', '生益科技'], ['300274', '阳光电源'],
+  ['300059', '东方财富'], ['603259', '药明康德'], ['688235', '百济神州'],
+]
+
+/** 随机抽 n 只，抽完不放回——同一个面板里不会出现重复示例。 */
+function sampleA50(n) {
+  var pool = A50.slice()
+  var out = []
+  while (out.length < n && pool.length > 0) {
+    var index = Math.floor(Math.random() * pool.length)
+    var item = pool.splice(index, 1)[0]
+    out.push(item[0] + ' ' + item[1])
+  }
+  return out
+}
+
 /* ── 样式 ─────────────────────────────────────────────────────────────── */
 
 var CSS = `
@@ -152,6 +190,11 @@ html[data-hl-theme="dark"] .hl-root{
   color:var(--dsw-alias-label-tertiary,#8A929E);height:24px;padding:0 7px;font-size:11.5px}
 .hl-btn.ghost:hover{background:var(--dsw-alias-bg-layer-2,#F2F4F7);
   color:var(--dsw-alias-label-primary,#14161A)}
+/* 引导型按钮：任务列表里的「查看成果 →」。要显眼但不能抢过主按钮，
+   所以用品牌色的浅底 + 同色系描边，而不是实心。 */
+.hl-btn.cta{border-color:var(--hl-run-line);background:var(--hl-run-bg);
+  color:var(--hl-run-fg);font-weight:500}
+.hl-btn.cta:hover{background:var(--hl-run-line);color:#fff;border-color:var(--hl-run-line)}
 /* 标的搜索：输入框 + 下拉候选 + 已选标签 */
 .hl-search{position:relative;margin-bottom:8px}
 .hl-suggest{position:absolute;z-index:20;left:0;right:0;top:calc(100% + 4px);max-height:246px;overflow:auto;
@@ -178,7 +221,9 @@ html[data-hl-theme="dark"] .hl-root{
 .hl-tabs{display:flex;gap:2px;border-bottom:1px solid var(--dsw-alias-border-l,#E4E8ED);margin-bottom:18px}
 .hl-tab{padding:8px 14px;font-size:13px;color:var(--dsw-alias-label-tertiary,#8A929E);cursor:pointer;
   border-bottom:2px solid transparent;margin-bottom:-1px;background:none;border-top:0;border-left:0;border-right:0;
-  font-family:inherit;transition:color .16s,border-color .16s;border-radius:6px 6px 0 0}
+  font-family:inherit;transition:color .16s,border-color .16s;border-radius:6px 6px 0 0;
+  /* 面板可窄到 300px 出头：不给 nowrap，「短线」会被拆成上下两个字。 */
+  white-space:nowrap;flex:0 0 auto}
 .hl-tab:hover{color:var(--dsw-alias-label-primary,#14161A);background:var(--dsw-alias-bg-layer-2,#F6F8FA)}
 .hl-tab.on{color:var(--dsw-alias-label-primary,#14161A);border-bottom-color:var(--hl-mark-a);font-weight:600}
 body[data-ds-dark-theme] .hl-tab.on,
@@ -317,6 +362,39 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
   transition:background .16s,border-color .16s}
 .hl-item:hover{background:var(--dsw-alias-bg-layer-2,#F6F8FA)}
 .hl-item.sel{border-color:var(--hl-run-line);background:var(--hl-run-bg)}
+
+/* ── 任务列表 ───────────────────────────────────────────────────────────────
+   进行中与已完成分两段：上段答「刚才那单跑到哪了」，下段答「上次结论是什么」。
+   两段的行高、按钮文案都不同，所以不复用 .hl-item。 */
+.hl-sec{margin-top:14px}
+.hl-sec-h{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.hl-sec-t{font-size:11.5px;letter-spacing:.06em;font-weight:600;
+  color:var(--dsw-alias-label-secondary,#5A6472)}
+.hl-task{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;
+  border:1px solid var(--dsw-alias-border-l,#E9EDF1);border-radius:11px;
+  background:var(--dsw-alias-bg-layer-1,#fff);transition:background .16s,border-color .16s}
+.hl-task:hover{background:var(--dsw-alias-bg-layer-2,#F6F8FA);border-color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-task.sel{border-color:var(--hl-run-line);background:var(--hl-run-bg)}
+.hl-task-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;background:var(--hl-ok-fg)}
+.hl-task-dot.run{background:var(--hl-run-line);animation:hl-pulse 1.6s ease-in-out infinite}
+.hl-task-dot.bad{background:var(--hl-bad-fg)}
+.hl-task-main{min-width:0;flex:1 1 auto}
+.hl-task-t{display:flex;align-items:center;gap:7px;font-size:12.5px;min-width:0}
+.hl-task-code{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:52%;font-variant-numeric:tabular-nums}
+.hl-task-sub{font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8A929E);
+  margin-top:3px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hl-task-time{font-size:11.5px;flex:0 0 auto;font-variant-numeric:tabular-nums}
+/* 窄面板：一行放不下「代码 + 徽标 + 时间 + 两个按钮」。让主体占满第一行，
+   按钮换到第二行靠右，比把它们压在代码上可读得多。 */
+@media (max-width:640px){
+  .hl-task{flex-wrap:wrap;row-gap:8px}
+  .hl-task-main{flex:1 1 100%}
+  .hl-task-t{flex-wrap:wrap}
+  .hl-task-code{max-width:100%}
+  .hl-task-time{display:none}
+  .hl-task .hl-btn.cta{margin-left:auto}
+}
 
 /* 涨红跌绿：A 股口径，别照搬欧美 */
 .hl-up{color:var(--hl-up);font-weight:600}
@@ -881,9 +959,24 @@ function DebateTab(props) {
   var activeRun = props.activeRun
   var onExport = props.onExport
   var onRefresh = props.onRefresh
+  var focus = props.focus
 
   var selected = form.masters
   var running = activeRun && activeRun.status === 'running'
+
+  /**
+   * 从「任务」页点进来时，把对应报告滚到视野里。
+   *
+   * 论股页顶部是输入卡，报告在下面——只切 tab 不滚动，用户看到的还是输入框，
+   * 等于「跳转了但没看到成果」。等 activeRun 落到位（异步取回）再滚，
+   * 否则锚点还不存在。同一个 id 只滚一次，跑完刷新不打断阅读。
+   */
+  useEffect(function () {
+    if (!focus) return
+    if (!activeRun || activeRun.id !== focus.id) return
+    var node = document.getElementById('hl-run-anchor')
+    if (node && node.scrollIntoView) node.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [focus && focus.at, activeRun && activeRun.id])
 
   // 选人区默认展开：它原本排在「开始论股」之后，用户点完按钮才发现有得选。
   // 现在挪到按钮前面并默认展开，展开态用紧凑排版，不至于把按钮顶出首屏。
@@ -923,6 +1016,9 @@ function DebateTab(props) {
 
   var picked = useMemo(function () { return parseSymbols(form.input) }, [form.input])
 
+  // 示例只抽一次：每敲一个字都重抽会让 placeholder 抖动（虽然它只在空输入时可见）。
+  var sample = useMemo(function () { return sampleA50(3).join('\n') }, [])
+
   function addSymbol(hit) {
     var line = hit.code + ' ' + hit.name
     setForm(function (prev) {
@@ -941,13 +1037,13 @@ function DebateTab(props) {
     h('div', { className: 'hl-card' },
       h('div', { className: 'hl-card-h' },
         h('h3', { className: 'hl-card-t' }, '输入标的'),
-        h('p', { className: 'hl-card-sub' }, '单股写 600519；多只空格分隔；持仓每行一只，可带占比与浮盈亏'),
+        h('p', { className: 'hl-card-sub' }, '单股写 600519；多只空格分隔；持仓每行一只，可带占比与浮盈亏（如 600519 30% +5.2%）'),
       ),
       h(SymbolSearch, { onPick: addSymbol }),
       h('textarea', {
         className: 'hl-area',
         value: form.input,
-        placeholder: '600519 贵州茅台 30% +5.2%\n000858 五粮液 20%',
+        placeholder: sample,
         onChange: function (event) { setForm(Object.assign({}, form, { input: event.target.value })) },
         spellCheck: false,
       }),
@@ -1025,7 +1121,12 @@ function DebateTab(props) {
     ),
 
     activeRun
-      ? h('div', { className: 'hl-card' },
+      ? h('div', {
+          id: 'hl-run-anchor',
+          className: 'hl-card',
+          // 吸顶留白：滚到锚点时卡片标题不要贴着面板顶边。
+          style: { scrollMarginTop: 8 },
+        },
           h('div', { className: 'hl-card-h' },
             h('h3', { className: 'hl-card-t' }, activeRun.status === 'running' ? '论股进行中' : activeRun.status === 'done' ? '论股完成' : '论股失败'),
             h('span', { className: 'hl-badge ' + (activeRun.status === 'done' ? 'ok' : activeRun.status === 'failed' ? 'bad' : 'warn') },
@@ -1057,31 +1158,101 @@ function TasksTab(props) {
   var onReload = props.onReload
 
   if (loading) return h('div', { className: 'hl-empty' }, '加载中…')
+
+  var live = (runs || []).filter(function (run) {
+    return run.status === 'running' || run.status === 'pending'
+  })
+  var finished = (runs || []).filter(function (run) {
+    return run.status !== 'running' && run.status !== 'pending'
+  })
+
+  function section(title, list, badgeKind) {
+    if (list.length === 0) return null
+    return h('div', { key: 'sec-' + title, className: 'hl-sec' },
+      h('div', { className: 'hl-sec-h' },
+        h('span', { className: 'hl-sec-t' }, title),
+        h('span', { className: 'hl-badge ' + (badgeKind || '') }, list.length + ' 条'),
+      ),
+      h('div', { className: 'hl-list' }, list.map(function (run) {
+        return h(RunItem, {
+          key: 'run-' + run.id,
+          run: run,
+          current: run.id === currentId,
+          onOpen: onOpen,
+          onDelete: onDelete,
+        })
+      })),
+    )
+  }
+
   return h('div', null,
     h('div', { className: 'hl-card-h' },
-      h('h3', { className: 'hl-card-t' }, '历史任务'),
-      h('span', { className: 'hl-card-sub' }, (runs || []).length + ' 条'),
+      h('h3', { className: 'hl-card-t' }, '任务'),
+      h('span', { className: 'hl-card-sub' }, (runs || []).length + ' 条记录'),
       h('button', { className: 'hl-btn sm', style: { marginLeft: 'auto' }, onClick: onReload }, '刷新'),
     ),
     (runs || []).length === 0
       ? h(Empty, { title: '还没有任务记录', hint: '去「论股」跑一次，结果会存在本机' })
-      : h('div', { className: 'hl-list' }, runs.map(function (run) {
-          return h('div', {
-            key: 'run-' + run.id,
-            className: 'hl-item' + (run.id === currentId ? ' sel' : ''),
-            onClick: function () { onOpen(run.id) },
-          },
-            h('span', { className: 'hl-badge ' + (run.status === 'done' ? 'ok' : run.status === 'failed' ? 'bad' : 'warn') },
-              run.status === 'done' ? '完成' : run.status === 'failed' ? '失败' : '进行中'),
-            h('span', { style: { fontWeight: 500 } }, (run.names || run.codes || []).slice(0, 3).join('、')),
-            h('span', { className: 'hl-mut' }, run.mode || ''),
-            h('span', { className: 'hl-mut', style: { marginLeft: 'auto', fontSize: 11.5 } }, fmtTime(run.createdAt)),
-            h('button', {
-              className: 'hl-btn sm danger',
-              onClick: function (event) { event.stopPropagation(); onDelete(run.id) },
-            }, '删除'),
-          )
-        })),
+      : h('div', null,
+          // 进行中排在最上面：用户点开任务页，第一个想知道的就是「刚才那单跑到哪了」。
+          section('正在跑', live, 'warn'),
+          section('已完成', finished, ''),
+          live.length > 0
+            ? h('p', { className: 'hl-card-sub', style: { marginTop: 10 } },
+                '进行中的任务每 3 秒自动刷新；切到别的页面也不会中断，跑完会自动落到「已完成」。')
+            : null,
+        ),
+  )
+}
+
+/**
+ * 一条任务。
+ *
+ * 进行中和已完成是两种不同的东西，外观就要分开：进行中给进度（当前阶段），
+ * 已完成给结论摘要 + 「查看成果」——点一下直接跳到论股页对应报告，
+ * 而不是把用户丢在列表里自己找。
+ */
+function RunItem(props) {
+  var run = props.run
+  var running = run.status === 'running' || run.status === 'pending'
+  var failed = run.status === 'failed'
+  var label = (run.names && run.names.length ? run.names : run.codes || []).slice(0, 3).join('、')
+
+  // 摘要里带 markdown 记号（#、**、- ），列表里只留一句话，去掉符号。
+  var brief = String(run.summary || '')
+    .replace(/[#*_>`|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  var sub = running
+    ? (run.stage ? '正在进行：' + run.stage : '排队中，还没开始调用模型')
+    : failed
+      ? '中途失败，点开看在哪个阶段停住'
+      : (brief !== '' ? brief.slice(0, 76) : '已完成，点开看完整报告')
+
+  return h('div', {
+    className: 'hl-task' + (run.id === props.current ? ' sel' : ''),
+    onClick: function () { props.onOpen(run.id) },
+  },
+    h('span', { className: 'hl-task-dot ' + (running ? 'run' : failed ? 'bad' : 'ok') }),
+    h('div', { className: 'hl-task-main' },
+      h('div', { className: 'hl-task-t' },
+        h('span', { className: 'hl-task-code' }, label || '—'),
+        h('span', { className: 'hl-mut', style: { fontSize: 11.5 } }, run.mode || ''),
+        h('span', { className: 'hl-badge ' + (running ? 'warn' : failed ? 'bad' : 'ok') },
+          running ? '进行中' : failed ? '失败' : '已完成'),
+      ),
+      h('div', { className: 'hl-task-sub' }, sub),
+    ),
+    h('span', { className: 'hl-mut hl-task-time' }, fmtTime(run.createdAt)),
+    h('button', {
+      className: 'hl-btn sm cta',
+      onClick: function (event) { event.stopPropagation(); props.onOpen(run.id) },
+    }, running ? '查看进度 →' : failed ? '看失败原因 →' : '查看成果 →'),
+    h('button', {
+      className: 'hl-btn sm danger',
+      onClick: function (event) { event.stopPropagation(); props.onDelete(run.id) },
+    }, '删除'),
   )
 }
 
@@ -1485,6 +1656,28 @@ var SOURCE_TEXT = {
   em: { label: '东财直连', hint: 'push2 / F10 / 千股千评 / 站内搜索（内置兜底）' },
 }
 
+/**
+ * 把 sourceOrder 折成「展示用的组」。
+ *
+ * 判明 MCP 与财信网关同源时合并成一条：它们是同一个后端的两条接入路径，
+ * 并排两行会让人以为多了一路兜底。合并只影响展示与拖动，底层 sourceOrder
+ * 仍保留两项，取数照旧按顺序问——真有一天其中一个不通，另一条还在。
+ */
+function groupSources(order, merged) {
+  var out = []
+  ;(order || []).forEach(function (id) {
+    if (merged && (id === 'mcp' || id === 'cx')) {
+      var hit = null
+      out.forEach(function (group) { if (group.key === 'cxg') hit = group })
+      if (hit) { hit.ids.push(id); return }
+      out.push({ key: 'cxg', ids: [id] })
+      return
+    }
+    out.push({ key: id, ids: [id] })
+  })
+  return out
+}
+
 function SettingsTab(props) {
   var status = props.status
   var settings = props.settings
@@ -1533,6 +1726,25 @@ function SettingsTab(props) {
       ),
     })
   }, [settings, draft])
+
+  /**
+   * 同源检测：MCP 与财信网关很可能是同一个后端的两套接入，并排两行会让人
+   * 误以为有两路兜底。两边都开着才去问后端，拿回结论再决定合并与否。
+   * 判不了就不合并——宁可多显示一行，也不要替用户抹掉一条可能还活着的通道。
+   */
+  var overlapState = useState(null)
+  var overlap = overlapState[0]
+  var setOverlap = overlapState[1]
+
+  var bothOn = !!(draft && draft.mcpEnabled && draft.cxEnabled)
+  useEffect(function () {
+    if (!bothOn) return undefined
+    var alive = true
+    api('/overlap')
+      .then(function (value) { if (alive) setOverlap(value) })
+      .catch(function () { if (alive) setOverlap({ same: null, evidence: '请求失败' }) })
+    return function () { alive = false }
+  }, [bothOn])
 
   if (!settings) {
     if (props.error) {
@@ -1595,28 +1807,70 @@ function SettingsTab(props) {
     update({ sourceOrder: next })
   }
 
+  /**
+   * 同源时按「组」移动：合并成一条的 MCP + 财信网关要一起动。
+   * 组内顺序保持不变（MCP 在前，它是首选接法），只换组与组之间的位置。
+   */
+  function moveGroup(groups, index, delta) {
+    var target = index + delta
+    if (target < 0 || target >= groups.length) return
+    var next = groups.slice()
+    var tmp = next[index]
+    next[index] = next[target]
+    next[target] = tmp
+    var flat = []
+    next.forEach(function (group) { flat = flat.concat(group.ids) })
+    update({ sourceOrder: flat })
+  }
+
+  var merged = !!(overlap && overlap.same === true)
+  var sourceGroups = groupSources(draft.sourceOrder, merged)
+
+  var overlapNote = merged
+    ? '同源检测：' + overlap.evidence + '。已合并成一条——同一后端不必占两行，取数时仍按这个顺序问，谁先有数据谁赢。'
+    : overlap && overlap.same === false
+      ? '同源检测：' + overlap.evidence + '。两个源确实不同，保留两条按顺序降级。'
+      : !bothOn
+        ? '三项说的是「怎么接」，不是「哪家公司」。只开了一边，不存在重复展示的问题。'
+        : '三项说的是「怎么接」，不是「哪家公司」。' +
+          (overlap && overlap.evidence
+            ? '同源检测未完成（' + overlap.evidence + '），先按两个源展示。'
+            : '正在比对 MCP 与财信网关是否指向同一后端…')
+
   return h('div', null,
     h('div', { className: 'hl-card' },
       h('div', { className: 'hl-card-h' },
         h('h3', { className: 'hl-card-t' }, '数据源优先级'),
         h('p', { className: 'hl-card-sub' }, '靠前的先用，取不到自动降级到下一个。东财直连是内置兜底，不会被关掉。'),
       ),
-      h('div', { className: 'hl-list' }, draft.sourceOrder.map(function (id, index) {
-        var info = (status && status.sources || []).filter(function (item) { return item.id === id })[0]
-        return h('div', { key: 'src-' + id, className: 'hl-item', style: { cursor: 'default' } },
-          h('span', { className: 'hl-dot', style: { background: info && info.active ? '#4C8C5A' : '#C3CCD4' } }),
-          h('span', { style: { fontWeight: 500, minWidth: 90 } }, SOURCE_TEXT[id].label),
-          h('span', { className: 'hl-mut', style: { fontSize: 12 } }, SOURCE_TEXT[id].hint),
-          h('span', { className: 'hl-badge ' + (info && info.active ? 'ok' : ''), style: { marginLeft: 'auto' } },
-            info && info.active ? '在用' : '未启用'),
-          h('button', { className: 'hl-btn sm', onClick: function () { move(index, -1) }, disabled: index === 0 }, '↑'),
-          h('button', { className: 'hl-btn sm', onClick: function () { move(index, 1) }, disabled: index === draft.sourceOrder.length - 1 }, '↓'),
+      h('div', { className: 'hl-list' }, sourceGroups.map(function (group, index) {
+        var ids = group.ids
+        var merged = ids.length > 1
+        var active = ids.some(function (id) {
+          var info = (status && status.sources || []).filter(function (item) { return item.id === id })[0]
+          return !!(info && info.active)
+        })
+        return h('div', { key: 'src-' + group.key, className: 'hl-item', style: { cursor: 'default' } },
+          h('span', { className: 'hl-dot', style: { background: active ? '#4C8C5A' : '#C3CCD4' } }),
+          h('span', { style: { fontWeight: 500, minWidth: 90 } },
+            merged ? '财信网关' : SOURCE_TEXT[ids[0]].label),
+          h('span', {
+            className: 'hl-mut',
+            style: { fontSize: 12, flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+            title: merged
+              ? 'MCP 与 HTTP 网关指向同一后端：' + ids.map(function (id) { return SOURCE_TEXT[id].label }).join(' + ')
+              : SOURCE_TEXT[ids[0]].hint,
+          }, merged
+            ? '同一后端，' + ids.map(function (id) { return SOURCE_TEXT[id].label }).join(' + ') + ' 两条接入，已合并'
+            : SOURCE_TEXT[ids[0]].hint),
+          merged ? h('span', { className: 'hl-badge ok' }, '同源') : null,
+          h('span', { className: 'hl-badge ' + (active ? 'ok' : ''), style: { marginLeft: merged ? 0 : 'auto' } },
+            active ? '在用' : '未启用'),
+          h('button', { className: 'hl-btn sm', onClick: function () { moveGroup(sourceGroups, index, -1) }, disabled: index === 0 }, '↑'),
+          h('button', { className: 'hl-btn sm', onClick: function () { moveGroup(sourceGroups, index, 1) }, disabled: index === sourceGroups.length - 1 }, '↓'),
         )
       })),
-      h('p', { className: 'hl-card-sub', style: { marginTop: 10 } },
-        '三个名字说的是「怎么接」，不是「哪家公司」。你配的 MCP 很可能就是财信的 ai-gateway——' +
-        '那样 MCP 与财信网关指向同一后端，同一块数据会重复取，靠前的那个说了算；' +
-        '想验证是否同源，看报告页底部「数据源」一栏各自出现在哪几块即可。'),
+      h('p', { className: 'hl-card-sub', style: { marginTop: 10 } }, overlapNote),
     ),
 
     h('div', { className: 'hl-card' },
@@ -1924,6 +2178,12 @@ function Workbench() {
   var tasksLoading = tasksState[0].loading
   var setTasksLoading = tasksState[1]
 
+  // 从「任务」页点开某条记录时记一笔 { id, at }：论股页据此把报告滚进视野。
+  // at 用时间戳而不是 id，是为了「再点同一条」也能再滚一次。
+  var focusState = useState(null)
+  var focus = focusState[0]
+  var setFocus = focusState[1]
+
   var timerRef = useRef(null)
 
   var loadStatus = useCallback(function () {
@@ -1944,8 +2204,12 @@ function Workbench() {
       .catch(function (err) { setMastersErr(err && err.message ? err.message : String(err)) })
   }, [])
 
-  var loadRuns = useCallback(function () {
-    setTasksLoading({ loading: true })
+  /**
+   * silent === true 时不切「加载中」：轮询每 3 秒静默刷一次，
+   * 每次都闪一下空列表，比不刷新还难受。
+   */
+  var loadRuns = useCallback(function (silent) {
+    if (silent !== true) setTasksLoading({ loading: true })
     api('/runs')
       .then(function (value) { setRuns(value || []) })
       .catch(function () {})
@@ -1988,6 +2252,22 @@ function Workbench() {
   }, [activeRun && activeRun.id, activeRun && activeRun.status])
 
   /**
+   * 任务列表也要自己刷。
+   *
+   * 上面那段只跟当前打开的那一条；用户切到「任务」页看进度时，
+   * activeRun 可能还是上一单甚至为空，列表就会一动不动停在「进行中」。
+   * 这里有活单子才轮询，全部跑完自动停。
+   */
+  var hasLiveRun = (runs || []).some(function (run) {
+    return run.status === 'running' || run.status === 'pending'
+  })
+  useEffect(function () {
+    if (!hasLiveRun) return undefined
+    var timer = setInterval(function () { loadRuns(true) }, 3000)
+    return function () { clearInterval(timer) }
+  }, [hasLiveRun])
+
+  /**
    * withAi === false 时只跑规则（秒出），AI 解读那十几秒可以跳过。
    * 默认带 AI：用户要的就是"给个判断"，规则卡只是依据。
    */
@@ -2005,11 +2285,13 @@ function Workbench() {
   function start() {
     setError('')
     setSubmitting(true)
+    setFocus(null)
     api('/analyze', { method: 'POST', body: { input: form.input, masters: form.masters } })
       .then(function (value) {
         setSubmitting(false)
         if (value.warnings && value.warnings.length > 0) setError(value.warnings.join('；'))
         setTab('debate')
+        loadRuns(true)
         return api('/run?id=' + encodeURIComponent(value.runId))
       })
       .then(function (run) { setActiveRun(run) })
@@ -2019,8 +2301,15 @@ function Workbench() {
       })
   }
 
+  /**
+   * 打开一条任务：切到论股页 + 记住这条 id 让页面滚到报告。
+   *
+   * 任务列表点进来的都是「想看结果」的人，所以不留在列表里展开详情，
+   * 直接落到成果页——列表只是索引，报告才是内容。
+   */
   function openRun(id) {
     setTab('debate')
+    setFocus({ id: id, at: Date.now() })
     api('/run?id=' + encodeURIComponent(id))
       .then(function (run) { setActiveRun(run) })
       .catch(function (err) { setError(err.message) })
@@ -2074,6 +2363,8 @@ function Workbench() {
   function refresh() {
     loadStatus()
     loadSettings()
+    // 顶栏的刷新要覆盖「任务」页：只刷状态不刷列表，用户点了会觉得没反应。
+    loadRuns(true)
     if (activeRun) {
       api('/run?id=' + encodeURIComponent(activeRun.id)).then(setActiveRun).catch(function () {})
     }
@@ -2172,6 +2463,7 @@ function Workbench() {
             activeRun: activeRun,
             onExport: exportRun,
             onRefresh: refresh,
+            focus: focus,
           })
         : null,
 
@@ -2301,3 +2593,6 @@ module.exports.inject = inject
 module.exports.apply = apply
 module.exports.WorkbenchIcon = WorkbenchIcon
 module.exports.Workbench = Workbench
+// 纯函数导出给测试用：面板本身不依赖这些导出。
+module.exports.groupSources = groupSources
+module.exports.A50 = A50

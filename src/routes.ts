@@ -10,6 +10,7 @@
  *   GET  /quote          单只票速览（不跑模型）
  *   GET  /search         代码/名称搜索
  *   GET  /masters        16 位大师名录
+ *   GET  /overlap        比对 MCP 与财信网关是否同一个后端（同一只票各取一次行情）
  *   GET/POST /settings   读写面板设置（数据源优先级、MCP 配置、并发）
  *   POST /mcp/test       探测 MCP 服务是否连上、能列出哪些工具
  *   POST /key            把 MCP 密钥写进凭证库
@@ -362,6 +363,19 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
       fetch: async () => {
         try {
           return ok(await buildStatus(runtime))
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/overlap`,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const code = query(request, 'code') ?? '600519'
+          return ok(await runtime.registry.probeOverlap(code))
         } catch (error) {
           return fail(error)
         }

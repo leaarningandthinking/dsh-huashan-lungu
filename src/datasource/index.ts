@@ -59,6 +59,7 @@ export class DataRegistry {
   private readonly em: EmProvider
   private readonly mcp: McpProvider
   private readonly cx: CxProvider
+  private readonly overlapCache = new Map<string, { value: OverlapResult; expireAt: number }>()
 
   constructor(
     private readonly config: ResolvedConfig,
@@ -230,6 +231,83 @@ export class DataRegistry {
     }
     return []
   }
+
+  /**
+   * 判定「MCP 工具」和「财信网关」是不是同一个后端。
+   *
+   * 光看配置判不出来：财信的 MCP 在 lzcsnew.stocktest.hnchasing.com，
+   * HTTP 网关在 lz.cfzq.com，同一平台的两套接入地址、两把密钥都可能不同。
+   * 所以直接让两边各取同一只票的行情，比对名称与最新价——
+   * 同一个网关出来的价格一定对得上；不同源哪怕同一秒钟也可能差几档。
+   *
+   * 判不了就返回 null，绝不猜：面板据此保留两条并列展示（保守的默认）。
+   * 猜错合并的代价是用户以为自己只有一个源，实际漏了一路兜底。
+   */
+  async probeOverlap(code = '600519'): Promise<OverlapResult> {
+    const now = Date.now()
+    const hit = this.overlapCache.get(code)
+    if (hit && hit.expireAt > now) return hit.value
+
+    const empty = (name: string, price: number | null) => ({ name, price })
+    const mcpReady = this.mcp.available()
+    const cxReady = this.cx.available()
+
+    let mcpQuote: Quote | null = null
+    let cxQuote: Quote | null = null
+    let mcpError: string | null = null
+    let cxError: string | null = null
+
+    if (mcpReady) {
+      try { mcpQuote = await this.mcp.quote(code) } catch (error) { mcpError = msg(error) }
+    }
+    if (cxReady) {
+      try { cxQuote = await this.cx.quote(code) } catch (error) { cxError = msg(error) }
+    }
+
+    let same: boolean | null = null
+    let evidence: string
+    if (!mcpReady) {
+      evidence = 'MCP 未启用或没配工具映射，无法比对'
+    } else if (!cxReady) {
+      evidence = '财信网关未启用（缺 apiKey），无法比对'
+    } else if (mcpQuote === null || cxQuote === null) {
+      evidence = `比对失败：${mcpQuote === null ? `MCP ${mcpError ?? '无数据'}` : ''}${
+        mcpQuote === null && cxQuote === null ? '；' : ''}${cxQuote === null ? `财信 ${cxError ?? '无数据'}` : ''}`
+    } else if (mcpQuote.name !== cxQuote.name) {
+      same = false
+      evidence = `名称不一致（MCP ${mcpQuote.name || '—'} / 财信 ${cxQuote.name || '—'}），是两个不同的上游`
+    } else if (mcpQuote.price === null || cxQuote.price === null) {
+      evidence = '两边都取到了名称但缺最新价，无法比对价格'
+    } else {
+      const base = Math.max(Math.abs(mcpQuote.price), 1e-9)
+      const gap = Math.abs(mcpQuote.price - cxQuote.price) / base
+      // 容差 0.5%：同一网关在不同时刻快照可能差一点，不同源通常差得更多。
+      same = gap <= 0.005
+      evidence = same
+        ? `${code} 名称相同、最新价 ${mcpQuote.price} / ${cxQuote.price}（差 ${(gap * 100).toFixed(2)}%），判为同一后端`
+        : `${code} 最新价差 ${(gap * 100).toFixed(2)}%（MCP ${mcpQuote.price} / 财信 ${cxQuote.price}），是两个不同的上游`
+    }
+
+    const value: OverlapResult = {
+      same,
+      code,
+      evidence,
+      mcp: mcpQuote ? empty(mcpQuote.name, mcpQuote.price) : null,
+      cx: cxQuote ? empty(cxQuote.name, cxQuote.price) : null,
+    }
+    // 判不了的结论缓存短一点：把 MCP 配好后重开面板就能重新比对。
+    this.overlapCache.set(code, { value, expireAt: now + (same === null ? 60_000 : 10 * 60_000) })
+    return value
+  }
+}
+
+export interface OverlapResult {
+  /** true 同源；false 不同源；null 判不了 */
+  same: boolean | null
+  code: string
+  evidence: string
+  mcp: { name: string; price: number | null } | null
+  cx: { name: string; price: number | null } | null
 }
 
 function msg(error: unknown): string {

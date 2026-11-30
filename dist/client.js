@@ -16,6 +16,68 @@ var useRef = import_react.useRef;
 var useCallback = import_react.useCallback;
 var useMemo = import_react.useMemo;
 var MAX_MASTERS = 3;
+var A50 = [
+  ["600519", "\u8D35\u5DDE\u8305\u53F0"],
+  ["300750", "\u5B81\u5FB7\u65F6\u4EE3"],
+  ["600036", "\u62DB\u5546\u94F6\u884C"],
+  ["601318", "\u4E2D\u56FD\u5E73\u5B89"],
+  ["000858", "\u4E94\u7CAE\u6DB2"],
+  ["600900", "\u957F\u6C5F\u7535\u529B"],
+  ["002594", "\u6BD4\u4E9A\u8FEA"],
+  ["601398", "\u5DE5\u5546\u94F6\u884C"],
+  ["600030", "\u4E2D\u4FE1\u8BC1\u5238"],
+  ["600276", "\u6052\u745E\u533B\u836F"],
+  ["601899", "\u7D2B\u91D1\u77FF\u4E1A"],
+  ["601088", "\u4E2D\u56FD\u795E\u534E"],
+  ["603993", "\u6D1B\u9633\u94BC\u4E1A"],
+  ["002475", "\u7ACB\u8BAF\u7CBE\u5BC6"],
+  ["000651", "\u683C\u529B\u7535\u5668"],
+  ["600028", "\u4E2D\u56FD\u77F3\u5316"],
+  ["601857", "\u4E2D\u56FD\u77F3\u6CB9"],
+  ["601288", "\u519C\u4E1A\u94F6\u884C"],
+  ["601988", "\u4E2D\u56FD\u94F6\u884C"],
+  ["601939", "\u5EFA\u8BBE\u94F6\u884C"],
+  ["601658", "\u90AE\u50A8\u94F6\u884C"],
+  ["600000", "\u6D66\u53D1\u94F6\u884C"],
+  ["601166", "\u5174\u4E1A\u94F6\u884C"],
+  ["601998", "\u4E2D\u4FE1\u94F6\u884C"],
+  ["601328", "\u4EA4\u901A\u94F6\u884C"],
+  ["601601", "\u4E2D\u56FD\u592A\u4FDD"],
+  ["601319", "\u4E2D\u56FD\u4EBA\u4FDD"],
+  ["601211", "\u56FD\u6CF0\u6D77\u901A"],
+  ["601816", "\u4EAC\u6CAA\u9AD8\u94C1"],
+  ["601919", "\u4E2D\u8FDC\u6D77\u63A7"],
+  ["600150", "\u4E2D\u56FD\u8239\u8236"],
+  ["601225", "\u9655\u897F\u7164\u4E1A"],
+  ["000338", "\u6F4D\u67F4\u52A8\u529B"],
+  ["601138", "\u5DE5\u4E1A\u5BCC\u8054"],
+  ["688256", "\u5BD2\u6B66\u7EAA"],
+  ["688041", "\u6D77\u5149\u4FE1\u606F"],
+  ["688012", "\u4E2D\u5FAE\u516C\u53F8"],
+  ["688008", "\u6F9C\u8D77\u79D1\u6280"],
+  ["603986", "\u5146\u6613\u521B\u65B0"],
+  ["002371", "\u5317\u65B9\u534E\u521B"],
+  ["300308", "\u4E2D\u9645\u65ED\u521B"],
+  ["300502", "\u65B0\u6613\u76DB"],
+  ["300394", "\u5929\u5B5A\u901A\u4FE1"],
+  ["002384", "\u4E1C\u5C71\u7CBE\u5BC6"],
+  ["300476", "\u80DC\u5B8F\u79D1\u6280"],
+  ["600183", "\u751F\u76CA\u79D1\u6280"],
+  ["300274", "\u9633\u5149\u7535\u6E90"],
+  ["300059", "\u4E1C\u65B9\u8D22\u5BCC"],
+  ["603259", "\u836F\u660E\u5EB7\u5FB7"],
+  ["688235", "\u767E\u6D4E\u795E\u5DDE"]
+];
+function sampleA50(n) {
+  var pool = A50.slice();
+  var out = [];
+  while (out.length < n && pool.length > 0) {
+    var index = Math.floor(Math.random() * pool.length);
+    var item = pool.splice(index, 1)[0];
+    out.push(item[0] + " " + item[1]);
+  }
+  return out;
+}
 var CSS = `
 /* \u2500\u2500 \u4E3B\u9898\u4EE4\u724C \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
    \u7ED3\u6784\u8272\uFF08\u5E95\u8272/\u63CF\u8FB9/\u6587\u5B57\uFF09\u76F4\u63A5\u7528\u5BBF\u4E3B\u7684 --dsw-alias-*\uFF0C\u5B83\u4EEC\u5728
@@ -137,6 +199,11 @@ html[data-hl-theme="dark"] .hl-root{
   color:var(--dsw-alias-label-tertiary,#8A929E);height:24px;padding:0 7px;font-size:11.5px}
 .hl-btn.ghost:hover{background:var(--dsw-alias-bg-layer-2,#F2F4F7);
   color:var(--dsw-alias-label-primary,#14161A)}
+/* \u5F15\u5BFC\u578B\u6309\u94AE\uFF1A\u4EFB\u52A1\u5217\u8868\u91CC\u7684\u300C\u67E5\u770B\u6210\u679C \u2192\u300D\u3002\u8981\u663E\u773C\u4F46\u4E0D\u80FD\u62A2\u8FC7\u4E3B\u6309\u94AE\uFF0C
+   \u6240\u4EE5\u7528\u54C1\u724C\u8272\u7684\u6D45\u5E95 + \u540C\u8272\u7CFB\u63CF\u8FB9\uFF0C\u800C\u4E0D\u662F\u5B9E\u5FC3\u3002 */
+.hl-btn.cta{border-color:var(--hl-run-line);background:var(--hl-run-bg);
+  color:var(--hl-run-fg);font-weight:500}
+.hl-btn.cta:hover{background:var(--hl-run-line);color:#fff;border-color:var(--hl-run-line)}
 /* \u6807\u7684\u641C\u7D22\uFF1A\u8F93\u5165\u6846 + \u4E0B\u62C9\u5019\u9009 + \u5DF2\u9009\u6807\u7B7E */
 .hl-search{position:relative;margin-bottom:8px}
 .hl-suggest{position:absolute;z-index:20;left:0;right:0;top:calc(100% + 4px);max-height:246px;overflow:auto;
@@ -163,7 +230,9 @@ html[data-hl-theme="dark"] .hl-root{
 .hl-tabs{display:flex;gap:2px;border-bottom:1px solid var(--dsw-alias-border-l,#E4E8ED);margin-bottom:18px}
 .hl-tab{padding:8px 14px;font-size:13px;color:var(--dsw-alias-label-tertiary,#8A929E);cursor:pointer;
   border-bottom:2px solid transparent;margin-bottom:-1px;background:none;border-top:0;border-left:0;border-right:0;
-  font-family:inherit;transition:color .16s,border-color .16s;border-radius:6px 6px 0 0}
+  font-family:inherit;transition:color .16s,border-color .16s;border-radius:6px 6px 0 0;
+  /* \u9762\u677F\u53EF\u7A84\u5230 300px \u51FA\u5934\uFF1A\u4E0D\u7ED9 nowrap\uFF0C\u300C\u77ED\u7EBF\u300D\u4F1A\u88AB\u62C6\u6210\u4E0A\u4E0B\u4E24\u4E2A\u5B57\u3002 */
+  white-space:nowrap;flex:0 0 auto}
 .hl-tab:hover{color:var(--dsw-alias-label-primary,#14161A);background:var(--dsw-alias-bg-layer-2,#F6F8FA)}
 .hl-tab.on{color:var(--dsw-alias-label-primary,#14161A);border-bottom-color:var(--hl-mark-a);font-weight:600}
 body[data-ds-dark-theme] .hl-tab.on,
@@ -302,6 +371,39 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
   transition:background .16s,border-color .16s}
 .hl-item:hover{background:var(--dsw-alias-bg-layer-2,#F6F8FA)}
 .hl-item.sel{border-color:var(--hl-run-line);background:var(--hl-run-bg)}
+
+/* \u2500\u2500 \u4EFB\u52A1\u5217\u8868 \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+   \u8FDB\u884C\u4E2D\u4E0E\u5DF2\u5B8C\u6210\u5206\u4E24\u6BB5\uFF1A\u4E0A\u6BB5\u7B54\u300C\u521A\u624D\u90A3\u5355\u8DD1\u5230\u54EA\u4E86\u300D\uFF0C\u4E0B\u6BB5\u7B54\u300C\u4E0A\u6B21\u7ED3\u8BBA\u662F\u4EC0\u4E48\u300D\u3002
+   \u4E24\u6BB5\u7684\u884C\u9AD8\u3001\u6309\u94AE\u6587\u6848\u90FD\u4E0D\u540C\uFF0C\u6240\u4EE5\u4E0D\u590D\u7528 .hl-item\u3002 */
+.hl-sec{margin-top:14px}
+.hl-sec-h{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.hl-sec-t{font-size:11.5px;letter-spacing:.06em;font-weight:600;
+  color:var(--dsw-alias-label-secondary,#5A6472)}
+.hl-task{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;
+  border:1px solid var(--dsw-alias-border-l,#E9EDF1);border-radius:11px;
+  background:var(--dsw-alias-bg-layer-1,#fff);transition:background .16s,border-color .16s}
+.hl-task:hover{background:var(--dsw-alias-bg-layer-2,#F6F8FA);border-color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-task.sel{border-color:var(--hl-run-line);background:var(--hl-run-bg)}
+.hl-task-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;background:var(--hl-ok-fg)}
+.hl-task-dot.run{background:var(--hl-run-line);animation:hl-pulse 1.6s ease-in-out infinite}
+.hl-task-dot.bad{background:var(--hl-bad-fg)}
+.hl-task-main{min-width:0;flex:1 1 auto}
+.hl-task-t{display:flex;align-items:center;gap:7px;font-size:12.5px;min-width:0}
+.hl-task-code{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:52%;font-variant-numeric:tabular-nums}
+.hl-task-sub{font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8A929E);
+  margin-top:3px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hl-task-time{font-size:11.5px;flex:0 0 auto;font-variant-numeric:tabular-nums}
+/* \u7A84\u9762\u677F\uFF1A\u4E00\u884C\u653E\u4E0D\u4E0B\u300C\u4EE3\u7801 + \u5FBD\u6807 + \u65F6\u95F4 + \u4E24\u4E2A\u6309\u94AE\u300D\u3002\u8BA9\u4E3B\u4F53\u5360\u6EE1\u7B2C\u4E00\u884C\uFF0C
+   \u6309\u94AE\u6362\u5230\u7B2C\u4E8C\u884C\u9760\u53F3\uFF0C\u6BD4\u628A\u5B83\u4EEC\u538B\u5728\u4EE3\u7801\u4E0A\u53EF\u8BFB\u5F97\u591A\u3002 */
+@media (max-width:640px){
+  .hl-task{flex-wrap:wrap;row-gap:8px}
+  .hl-task-main{flex:1 1 100%}
+  .hl-task-t{flex-wrap:wrap}
+  .hl-task-code{max-width:100%}
+  .hl-task-time{display:none}
+  .hl-task .hl-btn.cta{margin-left:auto}
+}
 
 /* \u6DA8\u7EA2\u8DCC\u7EFF\uFF1AA \u80A1\u53E3\u5F84\uFF0C\u522B\u7167\u642C\u6B27\u7F8E */
 .hl-up{color:var(--hl-up);font-weight:600}
@@ -822,8 +924,15 @@ function DebateTab(props) {
   var activeRun = props.activeRun;
   var onExport = props.onExport;
   var onRefresh = props.onRefresh;
+  var focus = props.focus;
   var selected = form.masters;
   var running = activeRun && activeRun.status === "running";
+  useEffect(function() {
+    if (!focus) return;
+    if (!activeRun || activeRun.id !== focus.id) return;
+    var node = document.getElementById("hl-run-anchor");
+    if (node && node.scrollIntoView) node.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [focus && focus.at, activeRun && activeRun.id]);
   var openState = useState(true);
   var open = openState[0];
   var setOpen = openState[1];
@@ -855,6 +964,9 @@ function DebateTab(props) {
   var picked = useMemo(function() {
     return parseSymbols(form.input);
   }, [form.input]);
+  var sample = useMemo(function() {
+    return sampleA50(3).join("\n");
+  }, []);
   function addSymbol(hit) {
     var line = hit.code + " " + hit.name;
     setForm(function(prev) {
@@ -877,13 +989,13 @@ function DebateTab(props) {
         "div",
         { className: "hl-card-h" },
         h("h3", { className: "hl-card-t" }, "\u8F93\u5165\u6807\u7684"),
-        h("p", { className: "hl-card-sub" }, "\u5355\u80A1\u5199 600519\uFF1B\u591A\u53EA\u7A7A\u683C\u5206\u9694\uFF1B\u6301\u4ED3\u6BCF\u884C\u4E00\u53EA\uFF0C\u53EF\u5E26\u5360\u6BD4\u4E0E\u6D6E\u76C8\u4E8F")
+        h("p", { className: "hl-card-sub" }, "\u5355\u80A1\u5199 600519\uFF1B\u591A\u53EA\u7A7A\u683C\u5206\u9694\uFF1B\u6301\u4ED3\u6BCF\u884C\u4E00\u53EA\uFF0C\u53EF\u5E26\u5360\u6BD4\u4E0E\u6D6E\u76C8\u4E8F\uFF08\u5982 600519 30% +5.2%\uFF09")
       ),
       h(SymbolSearch, { onPick: addSymbol }),
       h("textarea", {
         className: "hl-area",
         value: form.input,
-        placeholder: "600519 \u8D35\u5DDE\u8305\u53F0 30% +5.2%\n000858 \u4E94\u7CAE\u6DB2 20%",
+        placeholder: sample,
         onChange: function(event) {
           setForm(Object.assign({}, form, { input: event.target.value }));
         },
@@ -988,7 +1100,12 @@ function DebateTab(props) {
     ),
     activeRun ? h(
       "div",
-      { className: "hl-card" },
+      {
+        id: "hl-run-anchor",
+        className: "hl-card",
+        // 吸顶留白：滚到锚点时卡片标题不要贴着面板顶边。
+        style: { scrollMarginTop: 8 }
+      },
       h(
         "div",
         { className: "hl-card-h" },
@@ -1022,43 +1139,105 @@ function TasksTab(props) {
   var onDelete = props.onDelete;
   var onReload = props.onReload;
   if (loading) return h("div", { className: "hl-empty" }, "\u52A0\u8F7D\u4E2D\u2026");
+  var live = (runs || []).filter(function(run) {
+    return run.status === "running" || run.status === "pending";
+  });
+  var finished = (runs || []).filter(function(run) {
+    return run.status !== "running" && run.status !== "pending";
+  });
+  function section(title, list, badgeKind) {
+    if (list.length === 0) return null;
+    return h(
+      "div",
+      { key: "sec-" + title, className: "hl-sec" },
+      h(
+        "div",
+        { className: "hl-sec-h" },
+        h("span", { className: "hl-sec-t" }, title),
+        h("span", { className: "hl-badge " + (badgeKind || "") }, list.length + " \u6761")
+      ),
+      h("div", { className: "hl-list" }, list.map(function(run) {
+        return h(RunItem, {
+          key: "run-" + run.id,
+          run,
+          current: run.id === currentId,
+          onOpen,
+          onDelete
+        });
+      }))
+    );
+  }
   return h(
     "div",
     null,
     h(
       "div",
       { className: "hl-card-h" },
-      h("h3", { className: "hl-card-t" }, "\u5386\u53F2\u4EFB\u52A1"),
-      h("span", { className: "hl-card-sub" }, (runs || []).length + " \u6761"),
+      h("h3", { className: "hl-card-t" }, "\u4EFB\u52A1"),
+      h("span", { className: "hl-card-sub" }, (runs || []).length + " \u6761\u8BB0\u5F55"),
       h("button", { className: "hl-btn sm", style: { marginLeft: "auto" }, onClick: onReload }, "\u5237\u65B0")
     ),
-    (runs || []).length === 0 ? h(Empty, { title: "\u8FD8\u6CA1\u6709\u4EFB\u52A1\u8BB0\u5F55", hint: "\u53BB\u300C\u8BBA\u80A1\u300D\u8DD1\u4E00\u6B21\uFF0C\u7ED3\u679C\u4F1A\u5B58\u5728\u672C\u673A" }) : h("div", { className: "hl-list" }, runs.map(function(run) {
-      return h(
+    (runs || []).length === 0 ? h(Empty, { title: "\u8FD8\u6CA1\u6709\u4EFB\u52A1\u8BB0\u5F55", hint: "\u53BB\u300C\u8BBA\u80A1\u300D\u8DD1\u4E00\u6B21\uFF0C\u7ED3\u679C\u4F1A\u5B58\u5728\u672C\u673A" }) : h(
+      "div",
+      null,
+      // 进行中排在最上面：用户点开任务页，第一个想知道的就是「刚才那单跑到哪了」。
+      section("\u6B63\u5728\u8DD1", live, "warn"),
+      section("\u5DF2\u5B8C\u6210", finished, ""),
+      live.length > 0 ? h(
+        "p",
+        { className: "hl-card-sub", style: { marginTop: 10 } },
+        "\u8FDB\u884C\u4E2D\u7684\u4EFB\u52A1\u6BCF 3 \u79D2\u81EA\u52A8\u5237\u65B0\uFF1B\u5207\u5230\u522B\u7684\u9875\u9762\u4E5F\u4E0D\u4F1A\u4E2D\u65AD\uFF0C\u8DD1\u5B8C\u4F1A\u81EA\u52A8\u843D\u5230\u300C\u5DF2\u5B8C\u6210\u300D\u3002"
+      ) : null
+    )
+  );
+}
+function RunItem(props) {
+  var run = props.run;
+  var running = run.status === "running" || run.status === "pending";
+  var failed = run.status === "failed";
+  var label = (run.names && run.names.length ? run.names : run.codes || []).slice(0, 3).join("\u3001");
+  var brief = String(run.summary || "").replace(/[#*_>`|]/g, "").replace(/\s+/g, " ").trim();
+  var sub = running ? run.stage ? "\u6B63\u5728\u8FDB\u884C\uFF1A" + run.stage : "\u6392\u961F\u4E2D\uFF0C\u8FD8\u6CA1\u5F00\u59CB\u8C03\u7528\u6A21\u578B" : failed ? "\u4E2D\u9014\u5931\u8D25\uFF0C\u70B9\u5F00\u770B\u5728\u54EA\u4E2A\u9636\u6BB5\u505C\u4F4F" : brief !== "" ? brief.slice(0, 76) : "\u5DF2\u5B8C\u6210\uFF0C\u70B9\u5F00\u770B\u5B8C\u6574\u62A5\u544A";
+  return h(
+    "div",
+    {
+      className: "hl-task" + (run.id === props.current ? " sel" : ""),
+      onClick: function() {
+        props.onOpen(run.id);
+      }
+    },
+    h("span", { className: "hl-task-dot " + (running ? "run" : failed ? "bad" : "ok") }),
+    h(
+      "div",
+      { className: "hl-task-main" },
+      h(
         "div",
-        {
-          key: "run-" + run.id,
-          className: "hl-item" + (run.id === currentId ? " sel" : ""),
-          onClick: function() {
-            onOpen(run.id);
-          }
-        },
+        { className: "hl-task-t" },
+        h("span", { className: "hl-task-code" }, label || "\u2014"),
+        h("span", { className: "hl-mut", style: { fontSize: 11.5 } }, run.mode || ""),
         h(
           "span",
-          { className: "hl-badge " + (run.status === "done" ? "ok" : run.status === "failed" ? "bad" : "warn") },
-          run.status === "done" ? "\u5B8C\u6210" : run.status === "failed" ? "\u5931\u8D25" : "\u8FDB\u884C\u4E2D"
-        ),
-        h("span", { style: { fontWeight: 500 } }, (run.names || run.codes || []).slice(0, 3).join("\u3001")),
-        h("span", { className: "hl-mut" }, run.mode || ""),
-        h("span", { className: "hl-mut", style: { marginLeft: "auto", fontSize: 11.5 } }, fmtTime(run.createdAt)),
-        h("button", {
-          className: "hl-btn sm danger",
-          onClick: function(event) {
-            event.stopPropagation();
-            onDelete(run.id);
-          }
-        }, "\u5220\u9664")
-      );
-    }))
+          { className: "hl-badge " + (running ? "warn" : failed ? "bad" : "ok") },
+          running ? "\u8FDB\u884C\u4E2D" : failed ? "\u5931\u8D25" : "\u5DF2\u5B8C\u6210"
+        )
+      ),
+      h("div", { className: "hl-task-sub" }, sub)
+    ),
+    h("span", { className: "hl-mut hl-task-time" }, fmtTime(run.createdAt)),
+    h("button", {
+      className: "hl-btn sm cta",
+      onClick: function(event) {
+        event.stopPropagation();
+        props.onOpen(run.id);
+      }
+    }, running ? "\u67E5\u770B\u8FDB\u5EA6 \u2192" : failed ? "\u770B\u5931\u8D25\u539F\u56E0 \u2192" : "\u67E5\u770B\u6210\u679C \u2192"),
+    h("button", {
+      className: "hl-btn sm danger",
+      onClick: function(event) {
+        event.stopPropagation();
+        props.onDelete(run.id);
+      }
+    }, "\u5220\u9664")
   );
 }
 var AI_SECTIONS = ["\u7ED3\u8BBA", "\u4E8B\u5B9E\u6570\u636E", "\u89C4\u5219\u5224\u65AD", "\u5173\u952E\u4EF7\u4F4D", "\u540E\u7EED\u89E6\u53D1", "\u89C4\u5219\u53E3\u5F84"];
@@ -1525,6 +1704,25 @@ var SOURCE_TEXT = {
   cx: { label: "\u8D22\u4FE1\u7F51\u5173", hint: "\u8D22\u4FE1 HTTP \u7F51\u5173\uFF1A\u56DB\u5F20\u8D22\u62A5 + \u7814\u62A5\u516C\u544A + \u8D44\u91D1\u5206\u6863\uFF08\u65E5\u7EBF\u4E0D\u542B\u6210\u4EA4\u91CF\uFF09" },
   em: { label: "\u4E1C\u8D22\u76F4\u8FDE", hint: "push2 / F10 / \u5343\u80A1\u5343\u8BC4 / \u7AD9\u5185\u641C\u7D22\uFF08\u5185\u7F6E\u515C\u5E95\uFF09" }
 };
+function groupSources(order, merged) {
+  var out = [];
+  (order || []).forEach(function(id) {
+    if (merged && (id === "mcp" || id === "cx")) {
+      var hit = null;
+      out.forEach(function(group) {
+        if (group.key === "cxg") hit = group;
+      });
+      if (hit) {
+        hit.ids.push(id);
+        return;
+      }
+      out.push({ key: "cxg", ids: [id] });
+      return;
+    }
+    out.push({ key: id, ids: [id] });
+  });
+  return out;
+}
 function SettingsTab(props) {
   var status = props.status;
   var settings = props.settings;
@@ -1570,6 +1768,22 @@ function SettingsTab(props) {
       )
     });
   }, [settings, draft]);
+  var overlapState = useState(null);
+  var overlap = overlapState[0];
+  var setOverlap = overlapState[1];
+  var bothOn = !!(draft && draft.mcpEnabled && draft.cxEnabled);
+  useEffect(function() {
+    if (!bothOn) return void 0;
+    var alive = true;
+    api("/overlap").then(function(value) {
+      if (alive) setOverlap(value);
+    }).catch(function() {
+      if (alive) setOverlap({ same: null, evidence: "\u8BF7\u6C42\u5931\u8D25" });
+    });
+    return function() {
+      alive = false;
+    };
+  }, [bothOn]);
   if (!settings) {
     if (props.error) {
       return h(LoadFail, {
@@ -1630,6 +1844,22 @@ function SettingsTab(props) {
     next[target] = tmp;
     update({ sourceOrder: next });
   }
+  function moveGroup(groups, index, delta) {
+    var target = index + delta;
+    if (target < 0 || target >= groups.length) return;
+    var next = groups.slice();
+    var tmp = next[index];
+    next[index] = next[target];
+    next[target] = tmp;
+    var flat = [];
+    next.forEach(function(group) {
+      flat = flat.concat(group.ids);
+    });
+    update({ sourceOrder: flat });
+  }
+  var merged = !!(overlap && overlap.same === true);
+  var sourceGroups = groupSources(draft.sourceOrder, merged);
+  var overlapNote = merged ? "\u540C\u6E90\u68C0\u6D4B\uFF1A" + overlap.evidence + "\u3002\u5DF2\u5408\u5E76\u6210\u4E00\u6761\u2014\u2014\u540C\u4E00\u540E\u7AEF\u4E0D\u5FC5\u5360\u4E24\u884C\uFF0C\u53D6\u6570\u65F6\u4ECD\u6309\u8FD9\u4E2A\u987A\u5E8F\u95EE\uFF0C\u8C01\u5148\u6709\u6570\u636E\u8C01\u8D62\u3002" : overlap && overlap.same === false ? "\u540C\u6E90\u68C0\u6D4B\uFF1A" + overlap.evidence + "\u3002\u4E24\u4E2A\u6E90\u786E\u5B9E\u4E0D\u540C\uFF0C\u4FDD\u7559\u4E24\u6761\u6309\u987A\u5E8F\u964D\u7EA7\u3002" : !bothOn ? "\u4E09\u9879\u8BF4\u7684\u662F\u300C\u600E\u4E48\u63A5\u300D\uFF0C\u4E0D\u662F\u300C\u54EA\u5BB6\u516C\u53F8\u300D\u3002\u53EA\u5F00\u4E86\u4E00\u8FB9\uFF0C\u4E0D\u5B58\u5728\u91CD\u590D\u5C55\u793A\u7684\u95EE\u9898\u3002" : "\u4E09\u9879\u8BF4\u7684\u662F\u300C\u600E\u4E48\u63A5\u300D\uFF0C\u4E0D\u662F\u300C\u54EA\u5BB6\u516C\u53F8\u300D\u3002" + (overlap && overlap.evidence ? "\u540C\u6E90\u68C0\u6D4B\u672A\u5B8C\u6210\uFF08" + overlap.evidence + "\uFF09\uFF0C\u5148\u6309\u4E24\u4E2A\u6E90\u5C55\u793A\u3002" : "\u6B63\u5728\u6BD4\u5BF9 MCP \u4E0E\u8D22\u4FE1\u7F51\u5173\u662F\u5426\u6307\u5411\u540C\u4E00\u540E\u7AEF\u2026");
   return h(
     "div",
     null,
@@ -1642,34 +1872,48 @@ function SettingsTab(props) {
         h("h3", { className: "hl-card-t" }, "\u6570\u636E\u6E90\u4F18\u5148\u7EA7"),
         h("p", { className: "hl-card-sub" }, "\u9760\u524D\u7684\u5148\u7528\uFF0C\u53D6\u4E0D\u5230\u81EA\u52A8\u964D\u7EA7\u5230\u4E0B\u4E00\u4E2A\u3002\u4E1C\u8D22\u76F4\u8FDE\u662F\u5185\u7F6E\u515C\u5E95\uFF0C\u4E0D\u4F1A\u88AB\u5173\u6389\u3002")
       ),
-      h("div", { className: "hl-list" }, draft.sourceOrder.map(function(id, index) {
-        var info = (status && status.sources || []).filter(function(item) {
-          return item.id === id;
-        })[0];
+      h("div", { className: "hl-list" }, sourceGroups.map(function(group, index) {
+        var ids = group.ids;
+        var merged2 = ids.length > 1;
+        var active = ids.some(function(id) {
+          var info = (status && status.sources || []).filter(function(item) {
+            return item.id === id;
+          })[0];
+          return !!(info && info.active);
+        });
         return h(
           "div",
-          { key: "src-" + id, className: "hl-item", style: { cursor: "default" } },
-          h("span", { className: "hl-dot", style: { background: info && info.active ? "#4C8C5A" : "#C3CCD4" } }),
-          h("span", { style: { fontWeight: 500, minWidth: 90 } }, SOURCE_TEXT[id].label),
-          h("span", { className: "hl-mut", style: { fontSize: 12 } }, SOURCE_TEXT[id].hint),
+          { key: "src-" + group.key, className: "hl-item", style: { cursor: "default" } },
+          h("span", { className: "hl-dot", style: { background: active ? "#4C8C5A" : "#C3CCD4" } }),
           h(
             "span",
-            { className: "hl-badge " + (info && info.active ? "ok" : ""), style: { marginLeft: "auto" } },
-            info && info.active ? "\u5728\u7528" : "\u672A\u542F\u7528"
+            { style: { fontWeight: 500, minWidth: 90 } },
+            merged2 ? "\u8D22\u4FE1\u7F51\u5173" : SOURCE_TEXT[ids[0]].label
+          ),
+          h("span", {
+            className: "hl-mut",
+            style: { fontSize: 12, flex: "1 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+            title: merged2 ? "MCP \u4E0E HTTP \u7F51\u5173\u6307\u5411\u540C\u4E00\u540E\u7AEF\uFF1A" + ids.map(function(id) {
+              return SOURCE_TEXT[id].label;
+            }).join(" + ") : SOURCE_TEXT[ids[0]].hint
+          }, merged2 ? "\u540C\u4E00\u540E\u7AEF\uFF0C" + ids.map(function(id) {
+            return SOURCE_TEXT[id].label;
+          }).join(" + ") + " \u4E24\u6761\u63A5\u5165\uFF0C\u5DF2\u5408\u5E76" : SOURCE_TEXT[ids[0]].hint),
+          merged2 ? h("span", { className: "hl-badge ok" }, "\u540C\u6E90") : null,
+          h(
+            "span",
+            { className: "hl-badge " + (active ? "ok" : ""), style: { marginLeft: merged2 ? 0 : "auto" } },
+            active ? "\u5728\u7528" : "\u672A\u542F\u7528"
           ),
           h("button", { className: "hl-btn sm", onClick: function() {
-            move(index, -1);
+            moveGroup(sourceGroups, index, -1);
           }, disabled: index === 0 }, "\u2191"),
           h("button", { className: "hl-btn sm", onClick: function() {
-            move(index, 1);
-          }, disabled: index === draft.sourceOrder.length - 1 }, "\u2193")
+            moveGroup(sourceGroups, index, 1);
+          }, disabled: index === sourceGroups.length - 1 }, "\u2193")
         );
       })),
-      h(
-        "p",
-        { className: "hl-card-sub", style: { marginTop: 10 } },
-        "\u4E09\u4E2A\u540D\u5B57\u8BF4\u7684\u662F\u300C\u600E\u4E48\u63A5\u300D\uFF0C\u4E0D\u662F\u300C\u54EA\u5BB6\u516C\u53F8\u300D\u3002\u4F60\u914D\u7684 MCP \u5F88\u53EF\u80FD\u5C31\u662F\u8D22\u4FE1\u7684 ai-gateway\u2014\u2014\u90A3\u6837 MCP \u4E0E\u8D22\u4FE1\u7F51\u5173\u6307\u5411\u540C\u4E00\u540E\u7AEF\uFF0C\u540C\u4E00\u5757\u6570\u636E\u4F1A\u91CD\u590D\u53D6\uFF0C\u9760\u524D\u7684\u90A3\u4E2A\u8BF4\u4E86\u7B97\uFF1B\u60F3\u9A8C\u8BC1\u662F\u5426\u540C\u6E90\uFF0C\u770B\u62A5\u544A\u9875\u5E95\u90E8\u300C\u6570\u636E\u6E90\u300D\u4E00\u680F\u5404\u81EA\u51FA\u73B0\u5728\u54EA\u51E0\u5757\u5373\u53EF\u3002"
-      )
+      h("p", { className: "hl-card-sub", style: { marginTop: 10 } }, overlapNote)
     ),
     h(
       "div",
@@ -2043,6 +2287,9 @@ function Workbench() {
   var tasksState = useState({ loading: false });
   var tasksLoading = tasksState[0].loading;
   var setTasksLoading = tasksState[1];
+  var focusState = useState(null);
+  var focus = focusState[0];
+  var setFocus = focusState[1];
   var timerRef = useRef(null);
   var loadStatus = useCallback(function() {
     api("/status").then(setStatus).catch(function(err) {
@@ -2067,8 +2314,8 @@ function Workbench() {
       setMastersErr(err && err.message ? err.message : String(err));
     });
   }, []);
-  var loadRuns = useCallback(function() {
-    setTasksLoading({ loading: true });
+  var loadRuns = useCallback(function(silent) {
+    if (silent !== true) setTasksLoading({ loading: true });
     api("/runs").then(function(value) {
       setRuns(value || []);
     }).catch(function() {
@@ -2107,6 +2354,18 @@ function Workbench() {
       }
     };
   }, [activeRun && activeRun.id, activeRun && activeRun.status]);
+  var hasLiveRun = (runs || []).some(function(run) {
+    return run.status === "running" || run.status === "pending";
+  });
+  useEffect(function() {
+    if (!hasLiveRun) return void 0;
+    var timer = setInterval(function() {
+      loadRuns(true);
+    }, 3e3);
+    return function() {
+      clearInterval(timer);
+    };
+  }, [hasLiveRun]);
   function loadShort(code, withAi) {
     if (!code) return;
     setShortErr("");
@@ -2124,10 +2383,12 @@ function Workbench() {
   function start() {
     setError("");
     setSubmitting(true);
+    setFocus(null);
     api("/analyze", { method: "POST", body: { input: form.input, masters: form.masters } }).then(function(value) {
       setSubmitting(false);
       if (value.warnings && value.warnings.length > 0) setError(value.warnings.join("\uFF1B"));
       setTab("debate");
+      loadRuns(true);
       return api("/run?id=" + encodeURIComponent(value.runId));
     }).then(function(run) {
       setActiveRun(run);
@@ -2138,6 +2399,7 @@ function Workbench() {
   }
   function openRun(id) {
     setTab("debate");
+    setFocus({ id, at: Date.now() });
     api("/run?id=" + encodeURIComponent(id)).then(function(run) {
       setActiveRun(run);
     }).catch(function(err) {
@@ -2195,6 +2457,7 @@ function Workbench() {
   function refresh() {
     loadStatus();
     loadSettings();
+    loadRuns(true);
     if (activeRun) {
       api("/run?id=" + encodeURIComponent(activeRun.id)).then(setActiveRun).catch(function() {
       });
@@ -2296,7 +2559,8 @@ function Workbench() {
         error,
         activeRun,
         onExport: exportRun,
-        onRefresh: refresh
+        onRefresh: refresh,
+        focus
       }) : null,
       tab === "short" ? h(ShortTab, {
         data: shortData,
@@ -2422,6 +2686,8 @@ module.exports.inject = inject;
 module.exports.apply = apply;
 module.exports.WorkbenchIcon = WorkbenchIcon;
 module.exports.Workbench = Workbench;
+module.exports.groupSources = groupSources;
+module.exports.A50 = A50;
 
     return module.exports
   },

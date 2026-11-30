@@ -304,6 +304,22 @@ await check('客户端产物能被加载器展开，并注册两个槽位', asyn
   const sidebar = registered.find(item => item.name === 'sidebar.panellist')
   assert.equal(sidebar.label(), '华山论股')
   void loader
+
+  // 数据源分组：同源时 MCP 与财信网关折成一条，不同源时各占一行。
+  // 合并只影响展示，底层 sourceOrder 仍保留三项——顺序不能丢。
+  const merged = module.groupSources(['mcp', 'cx', 'em'], true)
+  assert.equal(merged.length, 2, `同源应合并成 2 组，实际 ${merged.length}`)
+  assert.deepEqual(merged[0].ids, ['mcp', 'cx'], '合并组应保留两个接入方式')
+  assert.deepEqual(merged[1].ids, ['em'])
+  const split = module.groupSources(['mcp', 'cx', 'em'], false)
+  assert.equal(split.length, 3, '不同源时不应合并')
+  assert.deepEqual(split.map(item => item.ids[0]), ['mcp', 'cx', 'em'], '分组不能改变优先级顺序')
+
+  // 示例股票池：数量与代码格式。写错一位会让 placeholder 变成「查无此股」。
+  assert.equal(module.A50.length, 50, `A50 示例池应有 50 只，实际 ${module.A50.length}`)
+  const codes = module.A50.map(item => item[0])
+  assert.equal(new Set(codes).size, codes.length, 'A50 示例池有重复代码')
+  assert.ok(codes.every(code => /^\d{6}$/.test(code)), 'A50 代码必须是 6 位数字')
 })
 
 /* ── 汇总 ───────────────────────────────────────────────────────────────── */

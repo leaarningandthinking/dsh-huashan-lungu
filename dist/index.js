@@ -1742,6 +1742,19 @@ function buildRoutes(runtime) {
       }
     },
     {
+      path: `${BASE}/overlap`,
+      methods: ["GET"],
+      requestBody: "buffered",
+      fetch: async (request2) => {
+        try {
+          const code = query(request2, "code") ?? "600519";
+          return ok(await runtime.registry.probeOverlap(code));
+        } catch (error) {
+          return fail(error);
+        }
+      }
+    },
+    {
       path: `${BASE}/analyze`,
       methods: ["POST"],
       requestBody: "buffered",
@@ -3229,6 +3242,7 @@ var DataRegistry = class {
   em;
   mcp;
   cx;
+  overlapCache = /* @__PURE__ */ new Map();
   /** 当前参与取数的 provider，按优先级排序。 */
   providers() {
     const map = { em: this.em, mcp: this.mcp, cx: this.cx };
@@ -3371,6 +3385,71 @@ var DataRegistry = class {
       }
     }
     return [];
+  }
+  /**
+   * 判定「MCP 工具」和「财信网关」是不是同一个后端。
+   *
+   * 光看配置判不出来：财信的 MCP 在 lzcsnew.stocktest.hnchasing.com，
+   * HTTP 网关在 lz.cfzq.com，同一平台的两套接入地址、两把密钥都可能不同。
+   * 所以直接让两边各取同一只票的行情，比对名称与最新价——
+   * 同一个网关出来的价格一定对得上；不同源哪怕同一秒钟也可能差几档。
+   *
+   * 判不了就返回 null，绝不猜：面板据此保留两条并列展示（保守的默认）。
+   * 猜错合并的代价是用户以为自己只有一个源，实际漏了一路兜底。
+   */
+  async probeOverlap(code = "600519") {
+    const now = Date.now();
+    const hit = this.overlapCache.get(code);
+    if (hit && hit.expireAt > now) return hit.value;
+    const empty = (name2, price2) => ({ name: name2, price: price2 });
+    const mcpReady = this.mcp.available();
+    const cxReady = this.cx.available();
+    let mcpQuote = null;
+    let cxQuote = null;
+    let mcpError = null;
+    let cxError = null;
+    if (mcpReady) {
+      try {
+        mcpQuote = await this.mcp.quote(code);
+      } catch (error) {
+        mcpError = msg(error);
+      }
+    }
+    if (cxReady) {
+      try {
+        cxQuote = await this.cx.quote(code);
+      } catch (error) {
+        cxError = msg(error);
+      }
+    }
+    let same = null;
+    let evidence;
+    if (!mcpReady) {
+      evidence = "MCP \u672A\u542F\u7528\u6216\u6CA1\u914D\u5DE5\u5177\u6620\u5C04\uFF0C\u65E0\u6CD5\u6BD4\u5BF9";
+    } else if (!cxReady) {
+      evidence = "\u8D22\u4FE1\u7F51\u5173\u672A\u542F\u7528\uFF08\u7F3A apiKey\uFF09\uFF0C\u65E0\u6CD5\u6BD4\u5BF9";
+    } else if (mcpQuote === null || cxQuote === null) {
+      evidence = `\u6BD4\u5BF9\u5931\u8D25\uFF1A${mcpQuote === null ? `MCP ${mcpError ?? "\u65E0\u6570\u636E"}` : ""}${mcpQuote === null && cxQuote === null ? "\uFF1B" : ""}${cxQuote === null ? `\u8D22\u4FE1 ${cxError ?? "\u65E0\u6570\u636E"}` : ""}`;
+    } else if (mcpQuote.name !== cxQuote.name) {
+      same = false;
+      evidence = `\u540D\u79F0\u4E0D\u4E00\u81F4\uFF08MCP ${mcpQuote.name || "\u2014"} / \u8D22\u4FE1 ${cxQuote.name || "\u2014"}\uFF09\uFF0C\u662F\u4E24\u4E2A\u4E0D\u540C\u7684\u4E0A\u6E38`;
+    } else if (mcpQuote.price === null || cxQuote.price === null) {
+      evidence = "\u4E24\u8FB9\u90FD\u53D6\u5230\u4E86\u540D\u79F0\u4F46\u7F3A\u6700\u65B0\u4EF7\uFF0C\u65E0\u6CD5\u6BD4\u5BF9\u4EF7\u683C";
+    } else {
+      const base = Math.max(Math.abs(mcpQuote.price), 1e-9);
+      const gap = Math.abs(mcpQuote.price - cxQuote.price) / base;
+      same = gap <= 5e-3;
+      evidence = same ? `${code} \u540D\u79F0\u76F8\u540C\u3001\u6700\u65B0\u4EF7 ${mcpQuote.price} / ${cxQuote.price}\uFF08\u5DEE ${(gap * 100).toFixed(2)}%\uFF09\uFF0C\u5224\u4E3A\u540C\u4E00\u540E\u7AEF` : `${code} \u6700\u65B0\u4EF7\u5DEE ${(gap * 100).toFixed(2)}%\uFF08MCP ${mcpQuote.price} / \u8D22\u4FE1 ${cxQuote.price}\uFF09\uFF0C\u662F\u4E24\u4E2A\u4E0D\u540C\u7684\u4E0A\u6E38`;
+    }
+    const value = {
+      same,
+      code,
+      evidence,
+      mcp: mcpQuote ? empty(mcpQuote.name, mcpQuote.price) : null,
+      cx: cxQuote ? empty(cxQuote.name, cxQuote.price) : null
+    };
+    this.overlapCache.set(code, { value, expireAt: now + (same === null ? 6e4 : 10 * 6e4) });
+    return value;
   }
 };
 function msg(error) {
