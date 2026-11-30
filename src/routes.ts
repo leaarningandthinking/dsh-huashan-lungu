@@ -1,0 +1,763 @@
+/**
+ * 面板的宿主侧接口。
+ *
+ * 面板是纯前端渲染，这些事只能在宿主进程里做，所以开这些路由：
+ *   GET  /status         数据源现状、MCP 连接状态、模型可用性（与 huashan_status 同源）
+ *   POST /analyze        提交一次论股（立刻返回 runId，页面轮询进度）
+ *   GET  /run            读某次任务的进度与报告
+ *   GET  /runs           任务列表
+ *   POST /delete         删掉一条任务记录
+ *   GET  /quote          单只票速览（不跑模型）
+ *   GET  /search         代码/名称搜索
+ *   GET  /masters        16 位大师名录
+ *   GET/POST /settings   读写面板设置（数据源优先级、MCP 配置、并发）
+ *   POST /mcp/test       探测 MCP 服务是否连上、能列出哪些工具
+ *   POST /key            把 MCP 密钥写进凭证库
+ *   GET  /probe-key      查某引用名是否已绑定密钥
+ *
+ * 两条传输通道，优先用宿主推荐的 connection.fetch：
+ *   A) connection.fetch.register —— 精确路径 + Fetch API，挂在 /api/dsh-huashan-lungu/*
+ *   B) webServer.register        —— 前缀路由 + node req/res，挂在 /hl/api/*
+ *
+ * 为什么要两条：不同 profile 模板里 connection 的可见性不一样（有的被 group 包住，
+ * 从插件上下文里 ctx.get('connection') 永远是 undefined）。只做 A 的话，
+ * 在那些 profile 上面板显示「取不到数」，而工具本身却是好的——这种失败最难排查。
+ * 客户端先试 A，异常或非 JSON 响应就自动切 B。
+ */
+import type { Context } from '@deepseek-ai/cordis'
+import { guessTool, SOURCE_LABEL, type McpToolMap, type SourceId } from './config.ts'
+import { cleanValue, parseMcpConfig } from './mcp-import.ts'
+import { describeStatus, probeCredential, readStatus, restartServers, saveCredential } from './mcp-mount.ts'
+import { listMasters } from './prompts/masters.ts'
+import { parseInput } from './parse.ts'
+import type { Runtime } from './runtime.ts'
+import type { UserSettings } from './settings.ts'
+
+export const BASE = '/api/dsh-huashan-lungu'
+/** webServer 通道的前缀（客户端会自动回退到它）。 */
+export const WS_BASE = '/hl/api'
+
+interface FetchRoute {
+  path: string
+  methods: readonly string[]
+  requestBody: string
+  fetch: (request: Request) => Promise<Response>
+}
+
+interface ConnectionLike {
+  fetch?: { register?: (route: FetchRoute) => () => void }
+}
+
+const NO_STORE = { 'cache-control': 'no-store' }
+const TAG = '[huashan-lungu]'
+
+function ok(value: unknown): Response {
+  return Response.json({ ok: true, value }, { headers: NO_STORE })
+}
+
+function bad(error: string, status = 400): Response {
+  return Response.json({ ok: false, error }, { status, headers: NO_STORE })
+}
+
+function fail(error: unknown, status = 500): Response {
+  const message = error instanceof Error ? error.message : String(error)
+  return Response.json({ ok: false, error: message }, { status, headers: NO_STORE })
+}
+
+async function readBody(request: Request): Promise<Record<string, unknown>> {
+  try {
+    const text = await request.text()
+    if (text.trim() === '') return {}
+    const parsed: unknown = JSON.parse(text)
+    return typeof parsed === 'object' && parsed !== null ? parsed as Record<string, unknown> : {}
+  } catch {
+    return {}
+  }
+}
+
+function query(request: Request, key: string): string | undefined {
+  try {
+    const value = new URL(request.url).searchParams.get(key)
+    return value === null || value === '' ? undefined : value
+  } catch {
+    return undefined
+  }
+}
+
+/* ── 传输通道 ───────────────────────────────────────────────────────────── */
+
+export function mountRoutes(ctx: Context, runtime: Runtime): void {
+  const routes = buildRoutes(runtime)
+
+  if (tryFetchTransport(ctx, routes)) return
+  if (tryWebServerTransport(ctx, routes)) return
+
+  // 两条都拿不到：等 connection 出现再试（服务晚到是最常见的情况）。
+  const inject = (ctx as unknown as {
+    inject?: (deps: string[], callback: (inner: Context) => void) => unknown
+  }).inject
+  if (typeof inject === 'function') {
+    inject.call(ctx, ['connection'], (inner: Context) => {
+      if (!tryFetchTransport(inner, routes)) tryWebServerTransport(inner, routes)
+    })
+  }
+  console.warn(`${TAG} 宿主既没有 connection.fetch.register 也没有 webServer，面板取不到数（对话与工具不受影响）`)
+}
+
+function tryFetchTransport(ctx: Context, routes: FetchRoute[]): boolean {
+  const connection = (ctx as unknown as { get(key: string): ConnectionLike | undefined }).get('connection')
+  const fetchObj = connection?.fetch
+  const register = fetchObj?.register?.bind(fetchObj)
+  if (typeof register !== 'function') return false
+  for (const route of routes) {
+    ctx.effect(() => register(route), `huashan-lungu: route ${route.path} ${route.methods.join(',')}`)
+  }
+  console.info(`${TAG} 面板接口已就绪（connection.fetch）：${BASE}/*`)
+  return true
+}
+
+interface NodeRequest {
+  method?: string
+  url?: string
+  headers?: Record<string, string | string[] | undefined>
+  on(event: 'data' | 'end' | 'error', cb: (chunk?: unknown) => void): void
+}
+
+interface NodeResponse {
+  statusCode: number
+  setHeader(name: string, value: string): void
+  end(body?: unknown): void
+}
+
+interface WebServerLike {
+  register(route: {
+    kind: 'exact' | 'prefix'
+    path: string
+    handler: (req: NodeRequest, res: NodeResponse) => Promise<void> | void
+  }): () => void
+}
+
+/** 一个前缀入口把 /hl/api/* 分发到各条路由，不必给每条路由都建 handler。 */
+function tryWebServerTransport(ctx: Context, routes: FetchRoute[]): boolean {
+  const webServer = (ctx as unknown as { get(key: string): WebServerLike | undefined }).get('webServer')
+  if (!webServer || typeof webServer.register !== 'function') return false
+
+  // 同一个 path 上可能挂多条（/settings 既有 GET 读、又有 POST 写），
+  // 所以表里存数组；用 path 当唯一键会让后插入的那条把前面的顶掉，
+  // 表现就是「读设置」永远返回「方法不允许」。
+  const table = new Map<string, FetchRoute[]>()
+  for (const route of routes) {
+    const list = table.get(route.path)
+    if (list) list.push(route)
+    else table.set(route.path, [route])
+  }
+
+  /**
+   * 客户端走 /hl/api/xxx，表里存的是 /api/dsh-huashan-lungu/xxx。
+   * 前缀路由的实现各家不同：有的把整条 url 原样给你，有的已经剥掉前缀只留 /xxx。
+   * 所以按候选顺序匹配，最后再用末段兜底——宁可多试几次，也不要让面板莫名其妙 404。
+   */
+  const resolveRoutes = (pathname: string): FetchRoute[] => {
+    const tail = `/${pathname.split('/').filter(Boolean).pop() ?? ''}`
+    const candidates = [
+      pathname,
+      pathname.startsWith(WS_BASE) ? `${BASE}${pathname.slice(WS_BASE.length)}` : '',
+      `${BASE}${tail}`,
+    ]
+    for (const key of candidates) {
+      if (!key) continue
+      const hit = table.get(key)
+      if (hit && hit.length > 0) return hit
+    }
+    for (const list of table.values()) {
+      if (list.some(route => route.path.endsWith(tail))) return list
+    }
+    return []
+  }
+
+  let loggedFirst = false
+
+  const handler = async (req: NodeRequest, res: NodeResponse): Promise<void> => {
+    try {
+      const rawUrl = req.url ?? '/'
+      const parsed = new URL(rawUrl.startsWith('http') ? rawUrl : `http://127.0.0.1${rawUrl}`)
+      const method = req.method ?? 'GET'
+      const matched = resolveRoutes(parsed.pathname)
+      if (!loggedFirst) {
+        loggedFirst = true
+        console.info(`${TAG} 面板首个请求 ${method} ${parsed.pathname} → ${matched[0]?.path ?? '未匹配'}`)
+      }
+      if (matched.length === 0) {
+        res.statusCode = 404
+        res.setHeader('content-type', 'application/json; charset=utf-8')
+        res.end(JSON.stringify({ ok: false, error: '接口不存在' }))
+        return
+      }
+      const route = matched.find(item => item.methods.includes(method))
+      if (!route) {
+        res.statusCode = 405
+        res.setHeader('content-type', 'application/json; charset=utf-8')
+        res.setHeader('allow', matched.flatMap(item => item.methods).join(', '))
+        res.end(JSON.stringify({ ok: false, error: '方法不允许' }))
+        return
+      }
+
+      const headers = new Headers()
+      for (const [key, value] of Object.entries(req.headers ?? {})) {
+        if (typeof value === 'string') headers.set(key, value)
+        else if (Array.isArray(value)) headers.set(key, value.join(','))
+      }
+      const bodyText = method === 'POST' ? await readNodeBody(req) : undefined
+      const request = new Request(parsed.toString(), {
+        method,
+        headers,
+        ...(bodyText === undefined ? {} : { body: bodyText }),
+      })
+      const response = await route.fetch(request)
+      res.statusCode = response.status
+      response.headers.forEach((value, key) => res.setHeader(key, value))
+      res.end(await response.text())
+    } catch (error) {
+      res.statusCode = 500
+      res.setHeader('content-type', 'application/json; charset=utf-8')
+      res.end(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : String(error) }))
+    }
+  }
+
+  ctx.effect(() => webServer.register({ kind: 'prefix', path: WS_BASE, handler }), 'huashan-lungu: webserver prefix')
+  console.info(`${TAG} 面板接口已就绪（webServer）：${WS_BASE}/*`)
+  return true
+}
+
+function readNodeBody(req: NodeRequest): Promise<string> {
+  return new Promise(resolve => {
+    const chunks: string[] = []
+    let settled = false
+    const finish = (): void => {
+      if (settled) return
+      settled = true
+      resolve(chunks.join(''))
+    }
+    // data 块默认是 Buffer（只有设了 encoding 才是 string），两种都要收，
+    // 否则 POST 一直读到空体，报「请输入股票代码或持仓」这种莫名其妙的错。
+    req.on('data', chunk => {
+      if (typeof chunk === 'string') chunks.push(chunk)
+      else if (chunk) chunks.push(String(chunk))
+    })
+    req.on('end', finish)
+    req.on('error', finish)
+    setTimeout(finish, 5000)
+  })
+}
+
+/* ── 路由表 ─────────────────────────────────────────────────────────────── */
+
+function buildRoutes(runtime: Runtime): FetchRoute[] {
+  return [
+    {
+      path: `${BASE}/status`,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          return ok(await buildStatus(runtime))
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/analyze`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const payload = await readBody(request)
+          const input = typeof payload.input === 'string' ? payload.input : ''
+          const masters = Array.isArray(payload.masters)
+            ? payload.masters.filter((item): item is string => typeof item === 'string').slice(0, 3)
+            : []
+          const parsed = parseInput(input)
+          if (parsed.holdings.length === 0) {
+            return Response.json(
+              { ok: false, error: parsed.warnings[0] ?? '没有识别到股票代码', warnings: parsed.warnings },
+              { status: 400, headers: NO_STORE },
+            )
+          }
+          // 一次最多 10 只：再多一次论股要跑十分钟以上，数据源也容易被限流。
+          if (parsed.holdings.length > 10) {
+            return bad(`一次最多 10 只，当前 ${parsed.holdings.length} 只`)
+          }
+          const run = runtime.pipeline.start({ ...parsed, raw: input }, masters)
+          return ok({ runId: run.id, mode: run.mode, holdings: run.holdings, warnings: run.warnings })
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/run`,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const id = query(request, 'id')
+          if (id === undefined) return bad('缺少 id')
+          const run = await runtime.pipeline.get(id)
+          if (!run) return bad('任务不存在', 404)
+          return ok(run)
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/runs`,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          return ok(await runtime.store.listRuns(40))
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/delete`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const payload = await readBody(request)
+          const id = typeof payload.id === 'string' ? payload.id : ''
+          if (id === '') return bad('缺少 id')
+          return ok({ deleted: await runtime.store.deleteRun(id) })
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/quote`,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const code = query(request, 'code')
+          if (code === undefined) return bad('缺少 code')
+          if (!/^\d{6}$/.test(code)) return bad('code 必须是 6 位 A 股代码')
+          return ok(await runtime.registry.collect(code, { days: 60, newsLimit: 6 }))
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/search`,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const keyword = query(request, 'q') ?? ''
+          if (keyword.trim() === '') return ok([])
+          return ok(await runtime.registry.search(keyword.trim(), 8))
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/masters`,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          return ok(listMasters())
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/settings`,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          return ok({
+            effective: runtime.config,
+            user: runtime.user,
+            mcpTools: runtime.mcpToolNames(),
+            resolvedTools: resolveToolMap(runtime),
+            storeRoot: runtime.store.root,
+          })
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/settings`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const payload = await readBody(request)
+          const patch = sanitizeSettings(payload)
+          const config = await runtime.saveUser(patch)
+          console.info(`${TAG} 设置已更新：数据源 ${config.sourceOrder.join(' → ')}，MCP ${config.mcp.enabled ? `${config.mcp.servers.length} 个服务` : '关闭'}`)
+          return ok({
+            effective: config,
+            user: runtime.user,
+            resolvedTools: resolveToolMap(runtime),
+            // 新增/删除 MCP 服务要重启客户端才会真正建连，如实告诉面板
+            note: config.mcp.servers.length > 0 ? '新增或删除 MCP 服务需重启客户端生效；只改密钥会自动重连。' : undefined,
+          })
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      /**
+       * 生成可直接粘进 profile 的 cordis.patch.yml 片段。
+       *
+       * 为什么需要它：这个版本的宿主没有 mcpManager 服务，MCP 服务只能靠
+       * cordis 配置层加载 `@deepseek-ai/dsh-mcp-client` 实例。插件运行时
+       * 无法凭空创建一个插件实例，所以面板配好之后必须落到配置层才真正建连。
+       * 与其让用户自己拼 YAML（缩进一错就静默不生效），不如生成好给他复制。
+       */
+      path: `${BASE}/mcp/snippet`,
+      methods: ['GET'],
+      requestBody: 'none',
+      fetch: async () => {
+        try {
+          const servers = runtime.config.mcp.servers
+          const lines: string[] = ['- insert:']
+          for (const server of servers) {
+            lines.push(`    - id: ${server.name}`)
+            lines.push("      name: '@deepseek-ai/dsh-mcp-client'")
+            lines.push('      config:')
+            lines.push(`        serverName: ${server.name}`)
+            lines.push('        transport: streamable-http')
+            lines.push(`        url: ${server.url}`)
+            const headers = Object.entries(server.headers ?? {})
+            if (headers.length > 0) {
+              lines.push('        headers:')
+              for (const [key, value] of headers) lines.push(`          ${key}: ${value}`)
+            }
+            // 单个服务连不上不该拖垮整棵树，默认不因启动失败而中止。
+            lines.push('        failOnStartupError: false')
+          }
+          return ok({
+            servers: servers.length,
+            yaml: servers.length === 0 ? '' : lines.join('\n'),
+            target: '~/.dsh/profiles/<你的 profile>/cordis.patch.yml',
+          })
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/mcp/import`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const payload = await readBody(request)
+          const text = typeof payload.text === 'string' ? payload.text : ''
+          const result = parseMcpConfig(text)
+          if (result.servers.length === 0) {
+            return ok({ imported: 0, servers: [], warnings: result.warnings.length > 0 ? result.warnings : ['没有可导入的服务'] })
+          }
+          // 合并进现有设置：同名覆盖，不同名追加。用户粘的就是完整配置，
+          // 不做「只加不删」——但也不会删掉他没提到的服务。
+          const current = runtime.user?.mcp?.servers ?? runtime.config.mcp.servers
+          const byName = new Map(current.map(server => [server.name, server]))
+          for (const server of result.servers) {
+            byName.set(server.name, {
+              name: server.name,
+              transport: server.type,
+              url: server.url,
+              headers: server.headers,
+              apiKeyRef: server.apiKeyRef,
+              enabled: true,
+            })
+          }
+          const config = await runtime.saveUser({
+            mcp: { enabled: true, servers: [...byName.values()] },
+          })
+          console.info(`${TAG} 导入 MCP 配置：${result.servers.map(item => item.name).join('、')}`)
+          return ok({
+            imported: result.servers.length,
+            servers: config.mcp.servers.map(server => ({
+              name: server.name,
+              url: server.url,
+              transport: server.transport,
+              hasHeaders: Object.keys(server.headers ?? {}).length > 0,
+            })),
+            warnings: result.warnings,
+            note: '新增 MCP 服务需重启客户端才会建连；重启后在「接入自检」里能看到连接状态。',
+          })
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/mcp/test`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          const servers = runtime.config.mcp.servers.map(server => {
+            const status = readStatus(runtime.ctx, server.name)
+            const prefix = `mcp__${server.name}__`
+            const tools = runtime.mcpToolNames().filter(name => name.startsWith(prefix))
+            return {
+              name: server.name,
+              url: server.url,
+              state: status?.state ?? 'unregistered',
+              detail: describeStatus(status),
+              tools: tools.map(name => name.slice(prefix.length)),
+            }
+          })
+          return ok({
+            enabled: runtime.config.mcp.enabled,
+            managerAvailable: runtime.mountState.managerAvailable,
+            servers,
+          })
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/key`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const payload = await readBody(request)
+          const ref = typeof payload.ref === 'string' ? payload.ref.trim() : ''
+          const value = typeof payload.value === 'string' ? payload.value : ''
+          if (ref === '') return bad('缺少 ref（密钥引用名）')
+          // eslint-disable-next-line no-control-regex
+          if (/[\u0000-\u001f\u007f]/.test(value)) return bad('密钥里不能有换行或控制字符')
+          const result = await saveCredential(runtime.ctx, ref, value.trim())
+          if (!result.ok) {
+            return Response.json({ ok: false, error: result.error }, { status: 501, headers: NO_STORE })
+          }
+          // 密钥变了必须重连：旧连接不会重新读凭证。
+          restartServers(runtime.ctx, runtime.config)
+          console.info(`${TAG} 已${value.trim() === '' ? '清除' : '保存'}密钥 ${ref}`)
+          return ok({ ref, saved: value.trim() !== '', restarted: runtime.config.mcp.servers.length > 0 })
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      path: `${BASE}/probe-key`,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const ref = query(request, 'ref') ?? ''
+          if (ref === '') return bad('缺少 ref')
+          return ok(await probeCredential(runtime.ctx, ref))
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+  ]
+}
+
+/* ── 状态汇总 ───────────────────────────────────────────────────────────── */
+
+/** 数据源、MCP、模型、设置来源，一次说清。工具与面板共用这一份。 */
+export async function buildStatus(runtime: Runtime): Promise<Record<string, unknown>> {
+  const sources = runtime.registry.describe().map(item => ({
+    id: item.id,
+    active: item.active,
+    label: SOURCE_LABEL[item.id as SourceId] ?? item.label,
+  }))
+
+  const toolMap = resolveToolMap(runtime)
+  const mappedTools = Object.values(toolMap).filter((name): name is string => typeof name === 'string' && name !== '')
+  const servers = runtime.config.mcp.servers.map(server => {
+    const status = readStatus(runtime.ctx, server.name)
+    const prefix = `mcp__${server.name}__`
+    // visible 是「宿主当前能列出来的工具」；mapped 是「配置里指定要用的工具」。
+    // 这一版宿主没有 mcpManager，MCP 由 cordis 配置层直接加载，
+    // 工具可能不在 definitions() 的可见范围里，但按名字调用是好的。
+    // 只看 visible 会把「正在正常供数」误报成「未注册」——那是最误导人的一种状态。
+    const visible = runtime.mcpToolNames().filter(name => name.startsWith(prefix))
+    const mapped = mappedTools.filter(name => name.startsWith(prefix))
+    const toolCount = Math.max(visible.length, mapped.length)
+    const state = status?.state ?? (toolCount > 0 ? 'configured' : 'unregistered')
+    const hasHeaders = Object.keys(server.headers ?? {}).length > 0
+    const detail = status
+      ? describeStatus(status)
+      : toolCount > 0
+        ? `已配置 ${toolCount} 个工具`
+        // 「配了但宿主没加载」和「根本没配」是两件事，混成一句「未注册」用户无从下手。
+        : hasHeaders
+          ? '配置已就绪，但宿主未把它加入加载列表'
+          : '未注册'
+    return {
+      name: server.name,
+      url: server.url,
+      state,
+      detail,
+      toolCount,
+      authHeader: server.authHeader ?? null,
+      apiKeyRef: server.apiKeyRef ?? null,
+      hasHeaders,
+    }
+  })
+
+  // 密钥有两种来源：插件自己的密钥库，或随 MCP 配置直接写进 headers。
+  // 从其它客户端整段粘进来的配置都是后者，只看密钥库会把「数据明明在正常取」
+  // 显示成「未绑定」，那是在骗人。这里把 headers 里带了非空鉴权值的也算已配置。
+  const headerCarried = new Set<string>()
+  for (const server of runtime.config.mcp.servers) {
+    if (!server.apiKeyRef) continue
+    const values = Object.values(server.headers ?? {}).map(value => `${value ?? ''}`.trim())
+    if (values.some(value => value !== '')) headerCarried.add(server.apiKeyRef)
+  }
+
+  const keys: Array<{ ref: string; configured: boolean; source: string; writable: boolean }> = []
+  const refs = new Set(
+    runtime.config.mcp.servers
+      .map(server => server.apiKeyRef)
+      .filter((ref): ref is string => typeof ref === 'string' && ref !== ''),
+  )
+  for (const ref of refs) {
+    const probe = await probeCredential(runtime.ctx, ref)
+    if (!probe.configured && headerCarried.has(ref)) {
+      keys.push({ ref, configured: true, source: '随配置头注入', writable: true })
+      continue
+    }
+    keys.push({ ref, ...probe })
+  }
+
+  const resolved = resolveToolMap(runtime)
+  const todo: string[] = []
+  if (!runtime.llm.available()) todo.push('宿主没有可用大模型：请先在客户端里接入一个模型')
+  if (runtime.config.mcp.enabled && servers.length === 0) todo.push('已启用 MCP 数据源但没有配置任何服务')
+  const anyLive = servers.some(server => server.state === 'ready' || server.state === 'connected' || server.state === 'configured')
+  if (runtime.config.mcp.enabled && servers.length > 0 && !anyLive) {
+    todo.push('MCP 数据源尚未连接成功：检查端点、鉴权头与密钥；当前会自动降级到财信/东财')
+  }
+  if (runtime.config.mcp.enabled && servers.length > 0 && anyLive && servers.every(server => server.state === 'configured')) {
+    todo.push('MCP 服务由 cordis 配置加载：面板改了服务地址或密钥后，需要同步到 profile 的 cordis.patch.yml 并重启客户端')
+  }
+  if (runtime.config.mcp.enabled && servers.length > 0 && Object.values(resolved).every(value => value === undefined)) {
+    todo.push('MCP 已连接但没有匹配到数据工具：请在「设置 → 数据源」里手动指定工具名')
+  }
+
+  return {
+    sources,
+    mcp: {
+      enabled: runtime.config.mcp.enabled,
+      managerAvailable: runtime.mountState.managerAvailable,
+      servers,
+      keys,
+      tools: resolved,
+      available: runtime.mcpToolNames(),
+    },
+    model: { available: runtime.llm.available() },
+    concurrency: runtime.config.concurrency,
+    timeoutMs: runtime.config.timeoutMs,
+    storeRoot: runtime.store.root,
+    settingsUpdatedAt: runtime.user?.updatedAt ?? null,
+    todo,
+  }
+}
+
+/** 数据面实际会用到的工具名（面板直接显示，省得用户猜自己填得对不对）。 */
+export function resolveToolMap(runtime: Runtime): McpToolMap {
+  const all = runtime.mcpToolNames()
+  const explicit = runtime.config.mcp.tools
+  const out: McpToolMap = {}
+  for (const kind of ['quote', 'financials', 'news', 'technical', 'search'] as (keyof McpToolMap)[]) {
+    out[kind] = explicit[kind] ?? guessTool(all, kind)
+  }
+  return out
+}
+
+/** 面板提交的设置只接受认识字段，且做范围收敛——不信任前端。 */
+/** 把任意形状的 headers 收敛成 string→string，顺手洗掉粘贴带来的 CRLF。 */
+function headersOf(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (typeof raw !== 'object' || raw === null) return out
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const name = cleanValue(key)
+    const val = cleanValue(value)
+    if (name !== '' && val !== '') out[name] = val
+  }
+  return out
+}
+
+function sanitizeSettings(payload: Record<string, unknown>): UserSettings {
+  const out: UserSettings = {}
+
+  if (Array.isArray(payload.sourceOrder)) {
+    const order = payload.sourceOrder
+      .filter((item): item is string => typeof item === 'string')
+      .map(item => item.trim().toLowerCase())
+      .filter((item): item is SourceId => item === 'mcp' || item === 'cx' || item === 'em')
+    if (order.length > 0) out.sourceOrder = [...new Set(order)]
+  }
+
+  if (typeof payload.concurrency === 'number' && Number.isFinite(payload.concurrency)) {
+    out.concurrency = Math.min(8, Math.max(1, Math.round(payload.concurrency)))
+  }
+
+  if (typeof payload.mcp === 'object' && payload.mcp !== null) {
+    const raw = payload.mcp as Record<string, unknown>
+    const mcp: NonNullable<UserSettings['mcp']> = {}
+    if (typeof raw.enabled === 'boolean') mcp.enabled = raw.enabled
+    if (Array.isArray(raw.servers)) {
+      mcp.servers = raw.servers
+        .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+        .map((server, index) => ({
+          name: cleanValue(server.name) !== '' ? cleanValue(server.name) : `mcp-${index + 1}`,
+          transport: cleanValue(server.transport) !== '' ? cleanValue(server.transport) : undefined,
+          url: cleanValue(server.url),
+          // headers 必须原样留住：粘贴导入的配置全靠它带鉴权头，
+          // 之前这里只透传 authHeader/apiKeyRef，等于把用户填的 key 静默丢掉。
+          headers: headersOf(server.headers),
+          authHeader: cleanValue(server.authHeader) !== '' ? cleanValue(server.authHeader) : undefined,
+          apiKeyRef: cleanValue(server.apiKeyRef) !== '' ? cleanValue(server.apiKeyRef) : undefined,
+          enabled: server.enabled !== false,
+        }))
+        .filter(server => server.url !== '')
+    }
+    if (typeof raw.tools === 'object' && raw.tools !== null) {
+      const tools: McpToolMap = {}
+      for (const kind of ['quote', 'financials', 'news', 'technical', 'search', 'detail', 'cashflow', 'balance'] as (keyof McpToolMap)[]) {
+        const value = (raw.tools as Record<string, unknown>)[kind]
+        if (typeof value === 'string' && value.trim() !== '') tools[kind] = value.trim()
+      }
+      mcp.tools = tools
+    }
+    out.mcp = mcp
+  }
+
+  if (typeof payload.cx === 'object' && payload.cx !== null) {
+    const raw = payload.cx as Record<string, unknown>
+    const cx: NonNullable<UserSettings['cx']> = {}
+    if (typeof raw.enabled === 'boolean') cx.enabled = raw.enabled
+    if (typeof raw.apiUrl === 'string' && cleanValue(raw.apiUrl) !== '') cx.apiUrl = cleanValue(raw.apiUrl)
+    // 密钥可能来自 Windows 剪贴板，带 \r\n 时会让 header 非法，统一洗过再存。
+    if (typeof raw.apiKey === 'string') cx.apiKey = cleanValue(raw.apiKey)
+    out.cx = cx
+  }
+
+  return out
+}

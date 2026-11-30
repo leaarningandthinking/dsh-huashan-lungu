@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+*.log
+
+# 本地工作记录（含内部排查笔记），不随包发布
+.workbuddy/
+
+# dist/ 有意提交：dsh plugin add github:… 装包时不跑构建，
+# 仓库里必须有一份现成的产物，否则装完是空壳。

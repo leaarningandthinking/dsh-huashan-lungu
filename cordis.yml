@@ -1,0 +1,24 @@
+# 本地开发覆盖层
+#
+# 用法（仓库根目录）：
+#   npm run build && dsh web --patch ./cordis.yml
+#
+# 它按包名引用 dist 产物，与正式安装走同一条路径——这样「本地能跑」和
+# 「用户装完能跑」验证的是同一份代码，不会出现只有源码模式才成立的假象。
+#
+# 只看组合结果不启动（推荐先用这个验证）：
+#   dsh web --patch ./cordis.yml --dump-config
+#
+# 注意：patch 是整行 config 替换（不是深度合并），覆盖时下面每个键都要重述。
+# MCP 服务通常不写在这里——面板「设置 → 数据源」里填更省事，且会写进
+# $DSH_HOME/huashan-lungu/settings.json（优先于本文件）。
+
+- insert:
+    - id: huashan-lungu
+      name: dsh-huashan-lungu
+      config:
+        sourceOrder:
+          - mcp
+          - cx
+          - em
+        concurrency: 4

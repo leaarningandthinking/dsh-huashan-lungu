@@ -1,0 +1,54 @@
+{
+  "name": "dsh-huashan-lungu",
+  "version": "0.1.0",
+  "description": "华山论股 · 把多 Agent 投研流程接进 DeepSeek Harness：四位分析师并行 → 研究经理 → 大师圆桌 → 双派风控 → 投资经理决策，数据源支持东财直连与自有 MCP，侧栏一块看板出完整报告",
+  "type": "module",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "华山论股",
+    "投研",
+    "stock",
+    "mcp"
+  ],
+  "license": "MIT",
+  "icon": "./assets/icon.svg",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ],
+      "platform": "web"
+    }
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0-rc.2 <0.3.0-0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node test/smoke.mjs && node test/host-contract.mjs",
+    "prepack": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+  <!-- 华山轮廓：三峰一线，中间为主峰，呼应「论股」的辩论台 -->
+  <path d="M2.5 18.5h19" />
+  <path d="M4 18.5 8.2 9.6l2.6 3.4" />
+  <path d="M9.4 18.5 13 6.2l3.6 12.3" />
+  <path d="M15.2 18.5l2.4-6.1 2.4 6.1" />
+  <circle cx="13" cy="4" r="1.1" fill="currentColor" stroke="none" />
+</svg>

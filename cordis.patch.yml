@@ -1,0 +1,44 @@
+# dsh-huashan-lungu 组合包配置层。
+#
+# 这一层由 profile 按 bundles 顺序应用；用户可以在 profile 自己的
+# cordis.patch.yml 里按 id 覆盖本行。
+#
+# 注意：patch 是「整行 config 替换」而不是深度合并 —— 覆盖时要把下面
+# 需要保留的键全部重述一遍。
+#
+# 下面每一项都不是必须的：全部留空也能跑（默认东财直连 + 宿主内置大模型）。
+# 要接自己的 MCP 数据源，二选一：
+#   1) 面板「设置 → 数据源」里填（写入 $DSH_HOME/huashan-lungu/settings.json，推荐）
+#   2) 改这里（适合随安装一起分发）
+
+- insert:
+    - id: huashan-lungu
+      name: dsh-huashan-lungu
+      config:
+        # 数据源优先级，靠前的先用、失败自动降级。可选值：mcp / cx（财信网关）/ em（东财直连）
+        # 注意：降级是「整块切换」——行情、日线、财务、新闻各自独立选源，
+        # 不做「价取一家、量取另一家」的字段级拼接，否则同一张快照会混两个时点。
+        sourceOrder:
+          - mcp
+          - cx
+          - em
+        # MCP 数据源：默认关。enabled=true 后按 servers 注册到 DSH，
+        # 并用 tools 映射告诉插件「行情/财务/新闻该调哪个工具」。
+        mcp:
+          enabled: false
+          servers: []
+          # 例：
+          # servers:
+          #   - name: my-market
+          #     url: https://example.com/mcp/market
+          #     headers:
+          #       apiKey: ${credential:HUASHAN_MCP_KEY}
+          # tools:
+          #   quote: mcp__my-market__get_stock_realtime
+          #   financials: mcp__my-market__get_finance
+          #   news: mcp__my-market__get_stock_news
+        # 分析链路：并发上限与单次调用超时（毫秒）
+        concurrency: 4
+        timeoutMs: 180000
+        # 关掉启动时的系统提示词注入（口径与免责约束）
+        disablePromptSection: false
