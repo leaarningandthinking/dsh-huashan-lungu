@@ -398,7 +398,7 @@ export function fallbackShortText(input: { subject: ShortSubject; report: ShortR
     : '数据缺失（这个数据源的日线不含成交量，不做推测）'
 
   return [
-    `结论：${r.name}当前技术面为${r.trend.label}，动量${r.momentum.macdLabel}，量能${r.volume.label}；日线${r.stage.label}，${weekly}。短线重点看${supportText}能否守住，以及反弹能否重新站回主要均线。`,
+    `结论：${r.name}当前技术面为${r.trend.label}，动量${r.momentum.macdLabel}，${r.volume.available ? `量能${r.volume.label}` : '量能数据缺失'}；日线${r.stage.label}，${weekly}。短线重点看 ${supportText} 能否守住，以及反弹能否重新站回主要均线。`,
     '',
     '事实数据：',
     `- 收盘：${num(r.price)}（${r.asOf}）`,

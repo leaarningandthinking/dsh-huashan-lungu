@@ -1397,7 +1397,7 @@ function fallbackShortText(input) {
   const weekly = c.weekly.available ? `\u5468\u7EBF${c.weekly.trend}` : "\u5468\u7EBF\u6570\u636E\u4E0D\u8DB3";
   const volumeLine = r.volume.available ? `${num4(c.lastOhlc.volume)} / ${num4(r.volume.ma20)}\uFF0C\u91CF\u6BD4\u7EA6 ${num4(r.volume.ratio)}\uFF0C${r.volume.label}` : "\u6570\u636E\u7F3A\u5931\uFF08\u8FD9\u4E2A\u6570\u636E\u6E90\u7684\u65E5\u7EBF\u4E0D\u542B\u6210\u4EA4\u91CF\uFF0C\u4E0D\u505A\u63A8\u6D4B\uFF09";
   return [
-    `\u7ED3\u8BBA\uFF1A${r.name}\u5F53\u524D\u6280\u672F\u9762\u4E3A${r.trend.label}\uFF0C\u52A8\u91CF${r.momentum.macdLabel}\uFF0C\u91CF\u80FD${r.volume.label}\uFF1B\u65E5\u7EBF${r.stage.label}\uFF0C${weekly}\u3002\u77ED\u7EBF\u91CD\u70B9\u770B${supportText}\u80FD\u5426\u5B88\u4F4F\uFF0C\u4EE5\u53CA\u53CD\u5F39\u80FD\u5426\u91CD\u65B0\u7AD9\u56DE\u4E3B\u8981\u5747\u7EBF\u3002`,
+    `\u7ED3\u8BBA\uFF1A${r.name}\u5F53\u524D\u6280\u672F\u9762\u4E3A${r.trend.label}\uFF0C\u52A8\u91CF${r.momentum.macdLabel}\uFF0C${r.volume.available ? `\u91CF\u80FD${r.volume.label}` : "\u91CF\u80FD\u6570\u636E\u7F3A\u5931"}\uFF1B\u65E5\u7EBF${r.stage.label}\uFF0C${weekly}\u3002\u77ED\u7EBF\u91CD\u70B9\u770B ${supportText} \u80FD\u5426\u5B88\u4F4F\uFF0C\u4EE5\u53CA\u53CD\u5F39\u80FD\u5426\u91CD\u65B0\u7AD9\u56DE\u4E3B\u8981\u5747\u7EBF\u3002`,
     "",
     "\u4E8B\u5B9E\u6570\u636E\uFF1A",
     `- \u6536\u76D8\uFF1A${num4(r.price)}\uFF08${r.asOf}\uFF09`,
