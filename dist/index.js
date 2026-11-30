@@ -1901,7 +1901,7 @@ var CxProvider = class {
     this.key = (config.apiKey ?? "").trim() !== "" ? config.apiKey.trim() : readLocalKey();
   }
   id = "cx";
-  label = "\u8D22\u4FE1\u8BC1\u5238";
+  label = SOURCE_LABEL.cx;
   key;
   available() {
     return this.config.enabled && this.key !== "";
@@ -2197,7 +2197,7 @@ var EmProvider = class {
     this.ctx = ctx;
   }
   id = "em";
-  label = "\u4E1C\u8D22\u76F4\u8FDE";
+  label = SOURCE_LABEL.em;
   available() {
     return true;
   }
@@ -2643,7 +2643,7 @@ var McpProvider = class {
     this.enabled = enabled;
   }
   id = "mcp";
-  label = "\u81EA\u6709 MCP";
+  label = SOURCE_LABEL.mcp;
   available() {
     if (!this.enabled) return false;
     if (typeof this.ctx.callMcp !== "function") return false;

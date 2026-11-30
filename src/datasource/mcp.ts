@@ -12,7 +12,7 @@
  *      并把「MCP 返回结构不识别」写进数据卡的警告里。
  */
 import type { SourceId } from '../config.ts'
-import { guessTool, type McpToolMap } from '../config.ts'
+import { guessTool, SOURCE_LABEL, type McpToolMap } from '../config.ts'
 import type {
   Bar, FinancePeriod, NewsItem, Provider, ProviderContext, Quote, Sentiment, SymbolHit,
 } from './types.ts'
@@ -165,7 +165,7 @@ export function extractRows(payload: unknown, depth = 0): Array<Record<string, u
 /** 只把 MCP 返回里「认得出字段」的部分读出来，其余原样保留在 raw 里。 */
 export class McpProvider implements Provider {
   readonly id: SourceId = 'mcp'
-  readonly label = '自有 MCP'
+  readonly label = SOURCE_LABEL.mcp
 
   constructor(
     private readonly ctx: ProviderContext,

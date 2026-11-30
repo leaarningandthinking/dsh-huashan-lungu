@@ -21,7 +21,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SourceId } from '../config.ts'
-import { DEFAULT_CX_API_URL } from '../config.ts'
+import { DEFAULT_CX_API_URL, SOURCE_LABEL } from '../config.ts'
 import type {
   Bar, FinancePeriod, NewsItem, Provider, ProviderContext, Quote, Sentiment, StockData,
 } from './types.ts'
@@ -91,7 +91,7 @@ function readLocalKey(): string {
 
 export class CxProvider implements Provider {
   readonly id: SourceId = 'cx'
-  readonly label = '财信证券'
+  readonly label = SOURCE_LABEL.cx
 
   private readonly key: string
 

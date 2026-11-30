@@ -16,6 +16,7 @@
  *   3) 单只票的取数失败只影响该字段，不影响整张卡（逐项 try/catch）。
  */
 import type { SourceId } from '../config.ts'
+import { SOURCE_LABEL } from '../config.ts'
 import type {
   Bar, FinancePeriod, NewsItem, Provider, ProviderContext, Quote, Sentiment, StockData, SymbolHit, Technical,
 } from './types.ts'
@@ -103,7 +104,7 @@ interface SearchResp {
 
 export class EmProvider implements Provider {
   readonly id: SourceId = 'em'
-  readonly label = '东财直连'
+  readonly label = SOURCE_LABEL.em
 
   constructor(private readonly ctx: ProviderContext) {}
 
