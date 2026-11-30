@@ -2270,6 +2270,9 @@ var McpProvider = class {
 };
 
 // src/datasource/index.ts
+function sepOf(label) {
+  return /[A-Za-z0-9]$/.test(label) ? " " : "";
+}
 var TTL = {
   quote: 6e4,
   bars: 30 * 6e4,
@@ -2351,12 +2354,12 @@ var DataRegistry = class {
           technical = built;
           sources.technical = provider.id;
           if (built.summary.latestVolume === null) {
-            warnings.push(`${provider.label}\u65E5\u7EBF\u4E0D\u542B\u6210\u4EA4\u91CF\uFF0C\u91CF\u80FD\u6307\u6807\u4E3A\u7A7A\uFF08\u4EF7\u683C\u7C7B\u6307\u6807\u4E0D\u53D7\u5F71\u54CD\uFF09`);
+            warnings.push(`${provider.label}${sepOf(provider.label)}\u65E5\u7EBF\u4E0D\u542B\u6210\u4EA4\u91CF\uFF0C\u91CF\u80FD\u6307\u6807\u4E3A\u7A7A\uFF08\u4EF7\u683C\u7C7B\u6307\u6807\u4E0D\u53D7\u5F71\u54CD\uFF09`);
           }
           break;
         }
       } catch (error) {
-        warnings.push(`${provider.label}\u65E5\u7EBF\u5931\u8D25\uFF1A${msg(error)}`);
+        warnings.push(`${provider.label}${sepOf(provider.label)}\u65E5\u7EBF\u5931\u8D25\uFF1A${msg(error)}`);
       }
     }
     let finance = [];

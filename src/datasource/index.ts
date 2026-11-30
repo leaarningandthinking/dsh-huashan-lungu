@@ -23,6 +23,14 @@ import type {
 export type * from './types.ts'
 export { buildTechnical, CxProvider, EmProvider, McpProvider }
 
+/**
+ * 「自有 MCP」后面直接接中文会粘成「MCP日线」——英文标签结尾补一个空格。
+ * 只判末尾字符，不去猜 label 的语言，省得为文案再维护一张表。
+ */
+function sepOf(label: string): string {
+  return /[A-Za-z0-9]$/.test(label) ? ' ' : ''
+}
+
 const TTL = {
   quote: 60_000,
   bars: 30 * 60_000,
@@ -130,12 +138,12 @@ export class DataRegistry {
           // 有的数据源只给价格不给量（财信日线就是这样）。量能指标会算成空，
           // 必须说出来，否则模型会以为「量能平稳」——那是 0 冒充缺失。
           if (built.summary.latestVolume === null) {
-            warnings.push(`${provider.label}日线不含成交量，量能指标为空（价格类指标不受影响）`)
+            warnings.push(`${provider.label}${sepOf(provider.label)}日线不含成交量，量能指标为空（价格类指标不受影响）`)
           }
           break
         }
       } catch (error) {
-        warnings.push(`${provider.label}日线失败：${msg(error)}`)
+        warnings.push(`${provider.label}${sepOf(provider.label)}日线失败：${msg(error)}`)
       }
     }
 
