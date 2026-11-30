@@ -36,7 +36,7 @@ export interface ShortReport {
   priceNote: string | null
   trend: { label: string; tone: Tone; ma5: number | null; ma20: number | null; ma60: number | null; slope20: number | null; detail: string }
   stage: { label: string; tone: Tone; posPct: number | null; high: number | null; low: number | null; window: number; detail: string }
-  momentum: { rsi14: number | null; rsiLabel: string; macdLabel: string; macdHist: number | null; chg5: number | null; chg20: number | null; detail: string }
+  momentum: { rsi14: number | null; rsiLabel: string; macdLabel: string; macdDiff: number | null; macdDea: number | null; macdHist: number | null; chg5: number | null; chg20: number | null; detail: string }
   volume: { available: boolean; ratio: number | null; ma20: number | null; label: string; note: string }
   levels: ShortLevel[]
   plan: ShortPlanItem[]
@@ -150,6 +150,8 @@ function judgeMomentum(summary: Technical['summary']) {
     rsi14: rsi === null ? null : round(rsi, 1),
     rsiLabel,
     macdLabel,
+    macdDiff: summary.macdDiff === null ? null : round(summary.macdDiff, 3),
+    macdDea: summary.macdDea === null ? null : round(summary.macdDea, 3),
     macdHist: hist,
     chg5: summary.changePct5d,
     chg20: summary.changePct20d,
@@ -276,7 +278,7 @@ export function buildShortReport(data: StockData): ShortReport {
       priceNote: data.quote?.priceNote ?? null,
       trend: { label: '无数据', tone: 'neutral', ma5: null, ma20: null, ma60: null, slope20: null, detail: '没有取到日线，短线判断无法进行' },
       stage: { label: '无数据', tone: 'neutral', posPct: null, high: null, low: null, window: 0, detail: '没有取到日线' },
-      momentum: { rsi14: null, rsiLabel: '无数据', macdLabel: '无数据', macdHist: null, chg5: null, chg20: null, detail: '没有取到日线' },
+      momentum: { rsi14: null, rsiLabel: '无数据', macdLabel: '无数据', macdDiff: null, macdDea: null, macdHist: null, chg5: null, chg20: null, detail: '没有取到日线' },
       volume: { available: false, ratio: null, ma20: null, label: '无数据', note: '没有取到日线' },
       levels: [],
       plan: [],

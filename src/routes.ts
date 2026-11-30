@@ -31,8 +31,10 @@ import { describeStatus, probeCredential, readStatus, restartServers, saveCreden
 import { listMasters } from './prompts/masters.ts'
 import { deleteCustomMaster, saveCustomMaster } from './custom-masters.ts'
 import { buildShortReport } from './short.ts'
+import { buildShortContext, buildShortPrompt, fallbackShortText, subjectOf } from './short-ai.ts'
 import { parseInput } from './parse.ts'
 import type { Runtime } from './runtime.ts'
+import type { ShortSubject } from './short-ai.ts'
 import type { UserSettings } from './settings.ts'
 
 export const BASE = '/api/dsh-huashan-lungu'
@@ -299,6 +301,56 @@ function readNodeBody(req: NodeRequest): Promise<string> {
 
 /* ── 路由表 ─────────────────────────────────────────────────────────────── */
 
+/**
+ * 短线解读的缓存：模型一次十几秒，切换 tab 会重复要。
+ * 键带上 asOf（日线日期）——盘后数据不变，同一交易日不必重复问模型。
+ */
+const shortAiCache = new Map<string, { at: number; value: ShortAiResult }>()
+const SHORT_AI_TTL_MS = 10 * 60 * 1000
+
+export interface ShortAiResult {
+  ok: boolean
+  source: 'ai' | 'rule'
+  text: string
+  model?: string
+  ms: number
+  error?: string
+  truncated?: boolean
+}
+
+async function shortAiOf(
+  runtime: Runtime,
+  subject: ShortSubject,
+  report: ReturnType<typeof buildShortReport>,
+  context: ReturnType<typeof buildShortContext>,
+  enabled: boolean,
+): Promise<ShortAiResult> {
+  const started = Date.now()
+  const ruleText = fallbackShortText({ subject, report, context })
+  if (!enabled) {
+    return { ok: false, source: 'rule', text: ruleText, ms: 0, error: '未启用 AI 解读' }
+  }
+
+  const key = `${subject.code}:${report.asOf}`
+  const hit = shortAiCache.get(key)
+  if (hit && Date.now() - hit.at < SHORT_AI_TTL_MS) return hit.value
+
+  const prompt = buildShortPrompt({ subject, report, context })
+  const result = await runtime.llm.chat({
+    system: prompt.system,
+    user: prompt.user,
+    temperature: 0.25,
+    // 推理型模型的思考也吃额度：1600 会把「后续触发」压掉半截，给到 2600 才稳。
+    maxTokens: 2600,
+    label: `短线解读 · ${subject.code}`,
+  })
+  const value: ShortAiResult = result.ok && result.text.trim() !== ''
+    ? { ok: true, source: 'ai', text: result.text.trim(), model: result.model, ms: Date.now() - started, truncated: result.truncated }
+    : { ok: false, source: 'rule', text: ruleText, ms: Date.now() - started, error: result.error ?? '模型返回为空' }
+  if (value.ok) shortAiCache.set(key, { at: Date.now(), value })
+  return value
+}
+
 function buildRoutes(runtime: Runtime): FetchRoute[] {
   // 同一 path 的多个方法在这里就合并掉：宿主只允许一条路由占一个路径，
   // 分成两条会在注册第二条时抛错，进而把整块接口一起带下去。
@@ -412,8 +464,12 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
           if (code === undefined) return bad('缺少 code')
           if (!/^\d{6}$/.test(code)) return bad('code 必须是 6 位 A 股代码')
           // 短线只需要行情 + 日线：不取新闻与财务，别为了一张观察卡去拉四块数据。
-          const data = await runtime.registry.collect(code, { days: 90, newsLimit: 0, skip: ['finance', 'news', 'sentiment'] })
-          return ok(buildShortReport(data))
+          // 320 根日线 ≈ 15 个月：够算 MA120、120 日区间，以及约 65 根周线（周 MA60 不至于缺）。
+          const data = await runtime.registry.collect(code, { days: 320, newsLimit: 0, skip: ['finance', 'news', 'sentiment'] })
+          const report = buildShortReport(data)
+          const context = buildShortContext(data, report)
+          const ai = await shortAiOf(runtime, subjectOf(data), report, context, query(request, 'ai') !== '0')
+          return ok({ ...report, ai })
         } catch (error) {
           return fail(error)
         }

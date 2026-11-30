@@ -138,6 +138,16 @@ html[data-hl-theme="dark"] .hl-root{
   font-size:11px;color:var(--dsw-alias-label-tertiary,#8A929E)}
 .hl-picker-grp>.hl-masters{flex:1 1 auto;min-width:0;gap:5px}
 .hl-picker .hl-chip{height:24px;padding:0 9px;font-size:11.5px;border-radius:7px}
+/* AI 解读正文：模板固定，只做层级，不做富文本 */
+.hl-ai-body{margin-top:4px}
+.hl-ai-h{margin:14px 0 6px;font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary,#14161A);
+  display:flex;align-items:center;gap:6px}
+.hl-ai-h::before{content:'';width:3px;height:11px;border-radius:2px;background:var(--hl-mark-a,#3A6EA5)}
+.hl-ai-body>.hl-ai-h:first-child{margin-top:2px}
+.hl-ai-p{margin:0 0 6px;font-size:13px;line-height:1.72;color:var(--dsw-alias-label-secondary,#5A6472)}
+.hl-ai-list{margin:0 0 8px;padding-left:16px;list-style:disc}
+.hl-ai-list>li{font-size:12.5px;line-height:1.7;color:var(--dsw-alias-label-secondary,#5A6472);margin-bottom:3px}
+.hl-ai-list>li::marker{color:var(--dsw-alias-label-tertiary,#8A929E)}
 .hl-btn.ghost{background:transparent;border-color:transparent;
   color:var(--dsw-alias-label-tertiary,#8A929E);height:24px;padding:0 7px;font-size:11.5px}
 .hl-btn.ghost:hover{background:var(--dsw-alias-bg-layer-2,#F2F4F7);
@@ -1075,6 +1085,73 @@ function TasksTab(props) {
   )
 }
 
+/**
+ * AI 解读卡片。
+ *
+ * 文本来自模型的固定模板（结论 / 事实数据 / 规则判断 / 关键价位 / 后续触发），
+ * 这里只做轻排版：把 `xx：` 开头的行提成小标题，`- ` 开头的行排成列表。
+ * 不做 markdown 解析器——模板是我们自己定的，多引入一层解析只会多一种出错方式。
+ */
+var AI_SECTIONS = ['结论', '事实数据', '规则判断', '关键价位', '后续触发', '规则口径']
+
+function renderAiText(text) {
+  var blocks = []
+  var list = []
+  var key = 0
+  function flush() {
+    if (list.length === 0) return
+    blocks.push(h('ul', { key: 'ul-' + key, className: 'hl-ai-list' }, list.slice()))
+    list = []
+    key += 1
+  }
+  String(text || '').split('\n').forEach(function (raw) {
+    var line = raw.trim()
+    if (line === '') { flush(); return }
+    var isSection = AI_SECTIONS.some(function (name) {
+      return line.indexOf(name + '：') === 0 || line === name + '：'
+    })
+    if (isSection) {
+      flush()
+      var name = line.slice(0, line.indexOf('：'))
+      var rest = line.slice(line.indexOf('：') + 1).trim()
+      blocks.push(h('div', { key: 'h-' + key, className: 'hl-ai-h' }, name))
+      key += 1
+      if (rest !== '') blocks.push(h('p', { key: 'p-' + key, className: 'hl-ai-p' }, rest))
+      key += 1
+      return
+    }
+    if (line.indexOf('- ') === 0 || line.indexOf('· ') === 0) {
+      list.push(h('li', { key: 'li-' + key }, line.slice(2)))
+      key += 1
+      return
+    }
+    flush()
+    blocks.push(h('p', { key: 'p-' + key, className: 'hl-ai-p' }, line))
+    key += 1
+  })
+  flush()
+  return blocks
+}
+
+function AiCard(props) {
+  var ai = props.ai
+  var isAi = ai.source === 'ai'
+  var title = isAi ? 'AI 解读' : '规则解读'
+  var badge = isAi ? '模型生成' : '模型不可用，规则兜底'
+  return h('div', { className: 'hl-card' },
+    h('div', { className: 'hl-card-h' },
+      h('h3', { className: 'hl-card-t' }, title),
+      h('span', { className: 'hl-badge ' + (isAi ? 'ok' : 'warn') }, badge),
+      ai.model ? h('span', { className: 'hl-mono hl-mut', style: { fontSize: 11.5 } }, ai.model) : null,
+      ai.ms ? h('span', { className: 'hl-mut', style: { marginLeft: 'auto', fontSize: 11.5 } }, '耗时 ' + Math.round(ai.ms / 1000) + ' 秒') : null,
+    ),
+    isAi ? null : h('p', { className: 'hl-card-sub' },
+      (ai.error || '宿主没有可用模型') + '——下面是按同一模板用规则拼的，数值与上面一致，不含推测。'),
+    ai.truncated ? h('div', { className: 'hl-warn-line' }, '模型输出被长度上限截断，末尾可能不完整') : null,
+    h('div', { className: 'hl-ai-body' }, renderAiText(ai.text)),
+  )
+}
+
 /* ── 短线 tab ─────────────────────────────────────────────────────────── */
 
 var TONE_CLASS = { good: 'ok', warn: 'warn', neutral: '' }
@@ -1098,7 +1175,8 @@ function ShortTab(props) {
       }),
       h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 } },
         code ? h('span', { className: 'hl-mono hl-mut', style: { fontSize: 12.5 } }, '当前：' + code) : null,
-        h('button', { className: 'hl-btn sm', disabled: !code || busy, onClick: onRefresh }, busy ? '计算中…' : '重新计算'),
+        h('button', { className: 'hl-btn sm primary', disabled: !code || busy, onClick: function () { onRefresh(true) } }, busy ? '分析中…' : '重算（含 AI 解读）'),
+        h('button', { className: 'hl-btn sm', disabled: !code || busy, onClick: function () { onRefresh(false) } }, '只看规则'),
         h('span', { className: 'hl-mut', style: { fontSize: 11.5 } }, '只给观察条件，不构成买卖建议'),
       ),
       error ? h('div', { className: 'hl-err' }, error) : null,
@@ -1164,8 +1242,10 @@ function ShortTab(props) {
             '；生成于 ' + fmtTime(data.generatedAt)),
         )
       : busy
-        ? h('div', { className: 'hl-empty' }, '正在按规则计算…')
+        ? h('div', { className: 'hl-empty' }, '正在按规则计算，随后交给模型写解读（约 20–40 秒）…')
         : h('div', { className: 'hl-empty' }, '上面搜一只票，结果会按趋势、位置、动量、量能、关键价位分层展示。'),
+
+    data && data.ai ? h(AiCard, { ai: data.ai }) : null,
   )
 }
 
@@ -1907,12 +1987,17 @@ function Workbench() {
     }
   }, [activeRun && activeRun.id, activeRun && activeRun.status])
 
-  function loadShort(code) {
+  /**
+   * withAi === false 时只跑规则（秒出），AI 解读那十几秒可以跳过。
+   * 默认带 AI：用户要的就是"给个判断"，规则卡只是依据。
+   */
+  function loadShort(code, withAi) {
     if (!code) return
     setShortErr('')
     setShortBusy(true)
     setShortCode(code)
-    api('/short?code=' + encodeURIComponent(code))
+    var query = '/short?code=' + encodeURIComponent(code) + (withAi === false ? '&ai=0' : '')
+    api(query)
       .then(function (value) { setShortBusy(false); setShortData(value) })
       .catch(function (err) { setShortBusy(false); setShortErr(err && err.message ? err.message : String(err)) })
   }
@@ -2097,7 +2182,7 @@ function Workbench() {
             error: shortErr,
             code: shortCode,
             onPick: function (hit) { loadShort(hit.code) },
-            onRefresh: function () { loadShort(shortCode) },
+            onRefresh: function (withAi) { loadShort(shortCode, withAi !== false) },
           })
         : null,
 

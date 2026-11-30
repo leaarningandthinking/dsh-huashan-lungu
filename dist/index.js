@@ -937,6 +937,8 @@ function judgeMomentum(summary) {
     rsi14: rsi2 === null ? null : round(rsi2, 1),
     rsiLabel,
     macdLabel,
+    macdDiff: summary.macdDiff === null ? null : round(summary.macdDiff, 3),
+    macdDea: summary.macdDea === null ? null : round(summary.macdDea, 3),
     macdHist: hist,
     chg5: summary.changePct5d,
     chg20: summary.changePct20d,
@@ -1038,7 +1040,7 @@ function buildShortReport(data) {
       priceNote: data.quote?.priceNote ?? null,
       trend: { label: "\u65E0\u6570\u636E", tone: "neutral", ma5: null, ma20: null, ma60: null, slope20: null, detail: "\u6CA1\u6709\u53D6\u5230\u65E5\u7EBF\uFF0C\u77ED\u7EBF\u5224\u65AD\u65E0\u6CD5\u8FDB\u884C" },
       stage: { label: "\u65E0\u6570\u636E", tone: "neutral", posPct: null, high: null, low: null, window: 0, detail: "\u6CA1\u6709\u53D6\u5230\u65E5\u7EBF" },
-      momentum: { rsi14: null, rsiLabel: "\u65E0\u6570\u636E", macdLabel: "\u65E0\u6570\u636E", macdHist: null, chg5: null, chg20: null, detail: "\u6CA1\u6709\u53D6\u5230\u65E5\u7EBF" },
+      momentum: { rsi14: null, rsiLabel: "\u65E0\u6570\u636E", macdLabel: "\u65E0\u6570\u636E", macdDiff: null, macdDea: null, macdHist: null, chg5: null, chg20: null, detail: "\u6CA1\u6709\u53D6\u5230\u65E5\u7EBF" },
       volume: { available: false, ratio: null, ma20: null, label: "\u65E0\u6570\u636E", note: "\u6CA1\u6709\u53D6\u5230\u65E5\u7EBF" },
       levels: [],
       plan: [],
@@ -1074,6 +1076,355 @@ function buildShortReport(data) {
     sources: data.sources ?? {},
     generatedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
+}
+
+// src/short-ai.ts
+function subjectOf(data) {
+  return { code: data.code, name: data.name, warnings: data.warnings ?? [] };
+}
+function round2(value, digits = 2) {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
+function masAt(close, window) {
+  const out = [];
+  for (let i = window - 1; i < close.length; i += 1) {
+    let sum = 0;
+    let ok2 = true;
+    for (let j = i - window + 1; j <= i; j += 1) {
+      const value = close[j];
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        ok2 = false;
+        break;
+      }
+      sum += value;
+    }
+    if (ok2) out.push(sum / window);
+  }
+  return out;
+}
+function ema(values, span) {
+  const k = 2 / (span + 1);
+  const out = [];
+  values.forEach((value, index) => {
+    out.push(index === 0 ? value : value * k + out[index - 1] * (1 - k));
+  });
+  return out;
+}
+function macdOf(close) {
+  if (close.length < 35) return { diff: null, dea: null, hist: null };
+  const fast = ema(close, 12);
+  const slow = ema(close, 26);
+  const diff = fast.map((value, index) => value - slow[index]);
+  const dea = ema(diff, 9);
+  const hist = (diff[diff.length - 1] - dea[dea.length - 1]) * 2;
+  return { diff: round2(diff[diff.length - 1], 3), dea: round2(dea[dea.length - 1], 3), hist: round2(hist, 3) };
+}
+function rsiOf(close, period = 14) {
+  if (close.length < period + 1) return null;
+  let gain = 0;
+  let loss = 0;
+  for (let i = 1; i <= period; i += 1) {
+    const delta = close[i] - close[i - 1];
+    if (delta >= 0) gain += delta;
+    else loss -= delta;
+  }
+  let avgGain = gain / period;
+  let avgLoss = loss / period;
+  for (let i = period + 1; i < close.length; i += 1) {
+    const delta = close[i] - close[i - 1];
+    avgGain = (avgGain * (period - 1) + Math.max(delta, 0)) / period;
+    avgLoss = (avgLoss * (period - 1) + Math.max(-delta, 0)) / period;
+  }
+  if (avgLoss === 0) return avgGain === 0 ? 50 : 100;
+  const rs = avgGain / avgLoss;
+  return round2(100 - 100 / (1 + rs), 1);
+}
+function isoWeekKey(date) {
+  const parsed = /* @__PURE__ */ new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return date;
+  const day = parsed.getUTCDay() || 7;
+  parsed.setUTCDate(parsed.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(parsed.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((parsed.getTime() - yearStart.getTime()) / 864e5 + 1) / 7);
+  return `${parsed.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+function weeklySeries(series) {
+  const byWeek = /* @__PURE__ */ new Map();
+  series.date.forEach((date, index) => {
+    const close = series.close[index];
+    if (typeof close !== "number" || !Number.isFinite(close)) return;
+    byWeek.set(isoWeekKey(date), { date, close });
+  });
+  const rows = [...byWeek.values()];
+  return { date: rows.map((item) => item.date), close: rows.map((item) => item.close) };
+}
+function rangeOf(series, days) {
+  const len = series.close.length;
+  if (len === 0) return { high: null, low: null, highDate: null, lowDate: null };
+  const start = Math.max(0, len - days);
+  let high = -Infinity;
+  let low = Infinity;
+  let highDate = null;
+  let lowDate = null;
+  for (let i = start; i < len; i += 1) {
+    const close = series.close[i];
+    if (typeof close !== "number" || !Number.isFinite(close)) continue;
+    if (close > high) {
+      high = close;
+      highDate = series.date[i] ?? null;
+    }
+    if (close < low) {
+      low = close;
+      lowDate = series.date[i] ?? null;
+    }
+  }
+  if (!Number.isFinite(high) || !Number.isFinite(low)) return { high: null, low: null, highDate: null, lowDate: null };
+  return { high: round2(high), low: round2(low), highDate, lowDate };
+}
+function classifyTrend(close, ma5, ma10, ma20, ma60) {
+  if ([ma5, ma10, ma20, ma60].every((item) => item !== null)) {
+    if (close > ma5 && ma5 > ma10 && ma10 > ma20 && close > ma60) return "\u5F3A\u52BF";
+    if (close > ma20 && close > ma60) return "\u504F\u5F3A";
+    if (close < ma5 && close < ma10 && close < ma20 && close < ma60) return "\u5F31\u52BF";
+    if (close < ma5 && close < ma10 && close < ma20) return "\u504F\u5F31";
+  }
+  return "\u9707\u8361";
+}
+function rsiZone(rsi2) {
+  if (rsi2 === null) return "\u6570\u636E\u4E0D\u8DB3";
+  if (rsi2 < 30) return "\u77ED\u7EBF\u8D85\u8DCC\u533A";
+  if (rsi2 < 50) return "\u5F31\u52BF\u4FEE\u590D\u533A";
+  if (rsi2 <= 70) return "\u504F\u5F3A\u533A";
+  return "\u77ED\u7EBF\u8FC7\u70ED\u533A";
+}
+function buildShortContext(data, report) {
+  const technical = data.technical;
+  const empty = {
+    available: false,
+    periods: 0,
+    date: null,
+    close: null,
+    ma5: null,
+    ma10: null,
+    ma20: null,
+    ma60: null,
+    macdDiff: null,
+    macdDea: null,
+    macdHist: null,
+    rsi14: null,
+    trend: "\u6570\u636E\u4E0D\u8DB3",
+    note: "\u65E5\u7EBF\u4E0D\u8DB3 10 \u5468\uFF0C\u5468\u7EBF\u4E0D\u53EF\u7B97"
+  };
+  if (!technical) {
+    return {
+      ranges: { d20: { high: null, low: null, highDate: null, lowDate: null }, d60: { high: null, low: null, highDate: null, lowDate: null }, d120: { high: null, low: null, highDate: null, lowDate: null } },
+      ma10: null,
+      ma120: null,
+      weekly: empty,
+      judgement: {
+        belowMa5: null,
+        belowMa10: null,
+        belowMa20: null,
+        belowMa60: null,
+        belowMa120: null,
+        ma5LtMa10LtMa20: null,
+        macdHistExpandingDown: null,
+        rsiZone: "\u6570\u636E\u4E0D\u8DB3",
+        nearRangeLow: null,
+        volumeRatio: null
+      },
+      lastOhlc: { close: report.price ?? 0, volume: null }
+    };
+  }
+  const series = technical.series;
+  const summary = technical.summary;
+  const close = series.close;
+  const mid = masAt(close, 10);
+  const long = masAt(close, 120);
+  const ma10 = mid.length > 0 ? round2(mid[mid.length - 1], 2) : null;
+  const ma120 = long.length > 0 ? round2(long[long.length - 1], 2) : null;
+  const price2 = report.price ?? summary.lastClose;
+  const ranges = { d20: rangeOf(series, 20), d60: rangeOf(series, 60), d120: rangeOf(series, 120) };
+  const weekly = weeklySeries(series);
+  let weeklySummary = empty;
+  if (weekly.close.length >= 10) {
+    const wClose = weekly.close;
+    const wMa = (window) => {
+      const list = masAt(wClose, window);
+      return list.length > 0 ? round2(list[list.length - 1], 2) : null;
+    };
+    const macro = macdOf(wClose);
+    const wMa5 = wMa(5);
+    const wMa10 = wMa(10);
+    const wMa20 = wMa(20);
+    const wMa60 = wMa(60);
+    weeklySummary = {
+      available: true,
+      periods: wClose.length,
+      date: weekly.date[weekly.date.length - 1] ?? null,
+      close: round2(wClose[wClose.length - 1], 2),
+      ma5: wMa5,
+      ma10: wMa10,
+      ma20: wMa20,
+      ma60: wMa60,
+      macdDiff: macro.diff,
+      macdDea: macro.dea,
+      macdHist: macro.hist,
+      rsi14: rsiOf(wClose),
+      trend: classifyTrend(wClose[wClose.length - 1], wMa5, wMa10, wMa20, wMa60),
+      note: "\u6309\u6BCF\u5468\u672B\u6536\u76D8\u4EF7\u5408\u6210\uFF0C\u4E0D\u662F\u5468\u5185\u6700\u9AD8/\u6700\u4F4E"
+    };
+  }
+  const prevHist = close.length >= 2 ? summary.macdHist : null;
+  const nearRangeLow = (() => {
+    const lows = [ranges.d20.low, ranges.d60.low];
+    if (lows.every((item) => item === null)) return null;
+    return lows.some((item) => item !== null && Math.abs(price2 / item - 1) <= 0.025);
+  })();
+  return {
+    ranges,
+    ma10,
+    ma120,
+    weekly: weeklySummary,
+    judgement: {
+      belowMa5: summary.ma5 === null ? null : price2 < summary.ma5,
+      belowMa10: ma10 === null ? null : price2 < ma10,
+      belowMa20: summary.ma20 === null ? null : price2 < summary.ma20,
+      belowMa60: summary.ma60 === null ? null : price2 < summary.ma60,
+      belowMa120: ma120 === null ? null : price2 < ma120,
+      ma5LtMa10LtMa20: summary.ma5 !== null && ma10 !== null && summary.ma20 !== null ? summary.ma5 < ma10 && ma10 < summary.ma20 : null,
+      macdHistExpandingDown: summary.macdHist !== null && prevHist !== null ? summary.macdHist < 0 : null,
+      rsiZone: rsiZone(summary.rsi14),
+      nearRangeLow,
+      volumeRatio: report.volume.available ? report.volume.ratio : null
+    },
+    lastOhlc: { close: price2, volume: summary.latestVolume }
+  };
+}
+var SYSTEM = [
+  "\u4F60\u662FA\u80A1\u77ED\u7EBF\u6280\u672F\u5206\u6790\u52A9\u624B\u3002\u53EA\u6839\u636E\u7ED9\u5B9A\u6570\u636E\u5206\u6790\uFF0C\u4E0D\u7F16\u9020\u884C\u60C5\uFF0C\u4E0D\u81C6\u6D4B\u6D88\u606F\u9762\u3002",
+  "\u8F93\u51FA\u4E2D\u6587\uFF0C\u4E25\u683C\u8D34\u5408\u7ED9\u5B9A\u7684\u56FA\u5B9A\u6A21\u677F\uFF0C\u6807\u9898\u4E0E\u987A\u5E8F\u4E0D\u5F97\u6539\u52A8\u3002",
+  "\u4E0D\u8981\u7ED9\u786E\u5B9A\u6027\u9884\u6D4B\uFF0C\u4E0D\u8981\u76F4\u63A5\u5EFA\u8BAE\u4E70\u5165\u6216\u5356\u51FA\uFF0C\u4E0D\u8981\u7ED9\u76EE\u6807\u4EF7\u3002",
+  "\u4E0D\u8981\u7701\u7565\u4EFB\u4F55\u4E00\u8282\uFF1B\u6570\u636E\u7F3A\u5931\u5C31\u5199\u300C\u6570\u636E\u7F3A\u5931\u300D\uFF0C\u4E0D\u8981\u7528 0 \u6216\u300C\u5E73\u7A33\u300D\u4EE3\u66FF\u3002",
+  "\u5F15\u7528\u4EF7\u4F4D\u53EA\u80FD\u6765\u81EA levels \u4E0E rule_context\uFF0C\u4E0D\u5F97\u81EA\u884C\u63A8\u7B97\u65B0\u4EF7\u4F4D\u3002"
+].join("");
+var TEMPLATE = [
+  "\u6309\u4EE5\u4E0B\u56FA\u5B9A\u683C\u5F0F\u751F\u6210\u77ED\u7EBF\u5206\u6790\uFF0C\u683C\u5F0F\u548C\u6807\u9898\u5FC5\u987B\u4FDD\u7559\uFF1A",
+  "",
+  "\u7ED3\u8BBA\uFF1A\u4E00\u53E5\u8BDD\u6982\u62EC\u6280\u672F\u72B6\u6001\uFF0C\u5FC5\u987B\u5305\u542B\u8D8B\u52BF\u3001\u65E5\u7EBF/\u5468\u7EBF\u72B6\u6001\u3001\u652F\u6491\u9644\u8FD1\u6216\u538B\u529B\u9644\u8FD1\u3001\u662F\u5426\u6709\u53CD\u62BD/\u8FC7\u70ED\u3001\u662F\u5426\u6709\u8F6C\u5F3A\u4FE1\u53F7\u3002",
+  "",
+  "\u4E8B\u5B9E\u6570\u636E\uFF1A",
+  "- \u6536\u76D8\uFF1A...",
+  "- MA5/10/20/60/120\uFF1A...",
+  "- MACD\uFF1ADIF ...\uFF0CDEA ...\uFF0C\u67F1\u4F53 ...\uFF0C\u5E76\u89E3\u91CA\u589E\u5F3A/\u51CF\u5F31",
+  "- RSI14\uFF1A...\uFF0C\u89E3\u91CA\u6240\u5904\u533A\u95F4",
+  "- \u6210\u4EA4\u91CF / VMA20\uFF1A... / ...\uFF0C\u91CF\u6BD4\u7EA6 ...\uFF0C\u89E3\u91CA\u653E\u91CF/\u7F29\u91CF\uFF08\u6570\u636E\u6E90\u4E0D\u542B\u6210\u4EA4\u91CF\u65F6\u5199\u300C\u6570\u636E\u7F3A\u5931\u300D\uFF0C\u4E0D\u8981\u731C\uFF09",
+  "- \u8FD1 20/60/120 \u65E5\u533A\u95F4\uFF1A\u9AD8\u70B9 ... / ... / ...\uFF0C\u4F4E\u70B9 ... / ... / ...\uFF08\u53E3\u5F84\u662F\u6536\u76D8\u4EF7\uFF09",
+  "",
+  "\u89C4\u5219\u5224\u65AD\uFF1A",
+  "- \u8D8B\u52BF\uFF1A...",
+  "- \u4EF7\u683C\u9636\u6BB5\uFF1A...",
+  "- \u4F4D\u7F6E\uFF1A...",
+  "- \u52A8\u91CF\uFF1A...",
+  "- \u91CF\u80FD\uFF1A...",
+  "",
+  "\u5173\u952E\u4EF7\u4F4D\uFF1A",
+  "- \u652F\u6491\uFF1A...",
+  "- \u538B\u529B\uFF1A...",
+  "",
+  "\u540E\u7EED\u89E6\u53D1\uFF1A",
+  "- \u8F6C\u5F3A\uFF1A...",
+  "- \u8F6C\u5F31\uFF1A...",
+  "- \u89C2\u5BDF\uFF1A...",
+  "",
+  "\u89C4\u5219\u53E3\u5F84\uFF1A\u4EF7\u683C\u76F8\u5BF9 MA5/10/20/60/120 \u5224\u65AD\u8D8B\u52BF\uFF1B\u65E5\u7EBF\u4E0E\u5468\u7EBF\u540C\u65F6\u53C2\u8003\uFF1BMACD \u4E0E RSI \u5224\u65AD\u52A8\u91CF\uFF1B",
+  "\u6210\u4EA4\u91CF\u76F8\u5BF9 20 \u65E5\u5747\u91CF\u5224\u65AD\u653E\u91CF\u6216\u7F29\u91CF\uFF1B\u5173\u952E\u4EF7\u4F4D\u5FC5\u987B\u5F15\u7528 levels \u4E0E rule_context\uFF0C\u4E0D\u5F97\u7F16\u9020\u3002"
+].join("\n");
+function buildShortPrompt(input) {
+  const payload = {
+    code: input.subject.code,
+    name: input.subject.name,
+    asOf: input.report.asOf,
+    price: input.report.price,
+    changePct: input.report.changePct,
+    priceNote: input.report.priceNote,
+    snapshot: {
+      ma5: input.report.trend.ma5,
+      ma10: input.context.ma10,
+      ma20: input.report.trend.ma20,
+      ma60: input.report.trend.ma60,
+      ma120: input.context.ma120,
+      rsi14: input.report.momentum.rsi14,
+      macdDiff: input.report.momentum.macdDiff,
+      macdDea: input.report.momentum.macdDea,
+      macdHist: input.report.momentum.macdHist,
+      chg5: input.report.momentum.chg5,
+      chg20: input.report.momentum.chg20,
+      volumeAvailable: input.report.volume.available,
+      volumeRatio: input.report.volume.ratio,
+      volumeMa20: input.report.volume.ma20
+    },
+    rule_report: {
+      trend: input.report.trend.label,
+      stage: input.report.stage.label,
+      momentum: input.report.momentum.macdLabel,
+      volume: input.report.volume.label,
+      levels: input.report.levels.map((level) => ({ label: level.label, value: level.value, kind: level.kind })),
+      plan: input.report.plan.map((item) => ({ when: item.when, then: item.then }))
+    },
+    rule_context: input.context,
+    data_notes: [
+      ...input.subject.warnings,
+      "\u533A\u95F4\u9AD8\u4F4E\u70B9\u6309\u6536\u76D8\u4EF7\u8BA1\u7B97\uFF0C\u975E\u76D8\u4E2D\u6700\u9AD8/\u6700\u4F4E\uFF1B\u5468\u7EBF\u6309\u6BCF\u5468\u672B\u6536\u76D8\u4EF7\u5408\u6210\u3002"
+    ]
+  };
+  return {
+    system: SYSTEM,
+    user: `${TEMPLATE}
+
+\u6570\u636E\uFF1A${JSON.stringify(payload)}`
+  };
+}
+function fallbackShortText(input) {
+  const r = input.report;
+  const c = input.context;
+  const supports = r.levels.filter((item) => item.kind === "support").slice(0, 3);
+  const resistances = r.levels.filter((item) => item.kind === "resistance").slice(0, 3);
+  const supportText = supports.length > 0 ? supports.map((item) => `${item.label} ${item.value}`).join("\u3001") : "\u6682\u65E0\u660E\u786E\u4E0B\u65B9\u652F\u6491";
+  const resistanceText = resistances.length > 0 ? resistances.map((item) => `${item.label} ${item.value}`).join("\u3001") : "\u6682\u65E0\u660E\u786E\u4E0A\u65B9\u538B\u529B";
+  const num4 = (value, digits = 2) => value === null ? "\u6570\u636E\u7F3A\u5931" : String(round2(value, digits));
+  const weekly = c.weekly.available ? `\u5468\u7EBF${c.weekly.trend}` : "\u5468\u7EBF\u6570\u636E\u4E0D\u8DB3";
+  const volumeLine = r.volume.available ? `${num4(c.lastOhlc.volume)} / ${num4(r.volume.ma20)}\uFF0C\u91CF\u6BD4\u7EA6 ${num4(r.volume.ratio)}\uFF0C${r.volume.label}` : "\u6570\u636E\u7F3A\u5931\uFF08\u8FD9\u4E2A\u6570\u636E\u6E90\u7684\u65E5\u7EBF\u4E0D\u542B\u6210\u4EA4\u91CF\uFF0C\u4E0D\u505A\u63A8\u6D4B\uFF09";
+  return [
+    `\u7ED3\u8BBA\uFF1A${r.name}\u5F53\u524D\u6280\u672F\u9762\u4E3A${r.trend.label}\uFF0C\u52A8\u91CF${r.momentum.macdLabel}\uFF0C\u91CF\u80FD${r.volume.label}\uFF1B\u65E5\u7EBF${r.stage.label}\uFF0C${weekly}\u3002\u77ED\u7EBF\u91CD\u70B9\u770B${supportText}\u80FD\u5426\u5B88\u4F4F\uFF0C\u4EE5\u53CA\u53CD\u5F39\u80FD\u5426\u91CD\u65B0\u7AD9\u56DE\u4E3B\u8981\u5747\u7EBF\u3002`,
+    "",
+    "\u4E8B\u5B9E\u6570\u636E\uFF1A",
+    `- \u6536\u76D8\uFF1A${num4(r.price)}\uFF08${r.asOf}\uFF09`,
+    `- MA5/10/20/60/120\uFF1A${num4(r.trend.ma5)} / ${num4(c.ma10)} / ${num4(r.trend.ma20)} / ${num4(r.trend.ma60)} / ${num4(c.ma120)}`,
+    `- MACD\uFF1ADIF ${num4(r.momentum.macdDiff, 3)}\uFF0CDEA ${num4(r.momentum.macdDea, 3)}\uFF0C\u67F1\u4F53 ${num4(r.momentum.macdHist, 3)}\uFF0C${r.momentum.macdLabel}`,
+    `- RSI14\uFF1A${num4(r.momentum.rsi14, 1)}\uFF0C${r.momentum.rsiLabel}\uFF08${c.judgement.rsiZone}\uFF09`,
+    `- \u6210\u4EA4\u91CF / VMA20\uFF1A${volumeLine}`,
+    `- \u8FD1 20/60/120 \u65E5\u533A\u95F4\uFF1A\u9AD8\u70B9 ${num4(c.ranges.d20.high)} / ${num4(c.ranges.d60.high)} / ${num4(c.ranges.d120.high)}\uFF0C\u4F4E\u70B9 ${num4(c.ranges.d20.low)} / ${num4(c.ranges.d60.low)} / ${num4(c.ranges.d120.low)}\uFF08\u6536\u76D8\u4EF7\u53E3\u5F84\uFF09`,
+    "",
+    "\u89C4\u5219\u5224\u65AD\uFF1A",
+    `- \u8D8B\u52BF\uFF1A${r.trend.label}\u3002${r.trend.detail}`,
+    `- \u4EF7\u683C\u9636\u6BB5\uFF1A${r.stage.label}\u3002${r.stage.detail}`,
+    `- \u4F4D\u7F6E\uFF1A${r.stage.posPct === null ? "\u533A\u95F4\u4F4D\u7F6E\u4E0D\u53EF\u7B97" : `\u533A\u95F4\u4F4D\u7F6E ${r.stage.posPct}%`}\uFF1B\u4E0B\u65B9 ${supportText}\uFF0C\u4E0A\u65B9 ${resistanceText}\u3002`,
+    `- \u52A8\u91CF\uFF1A${r.momentum.detail}`,
+    `- \u91CF\u80FD\uFF1A${r.volume.label}\u3002${r.volume.note}`,
+    "",
+    "\u5173\u952E\u4EF7\u4F4D\uFF1A",
+    `- \u652F\u6491\uFF1A${supportText}`,
+    `- \u538B\u529B\uFF1A${resistanceText}`,
+    "",
+    "\u540E\u7EED\u89E6\u53D1\uFF1A",
+    `- \u8F6C\u5F3A\uFF1A\u5148\u6536\u590D\u6700\u8FD1\u4E00\u6863\u538B\u529B\uFF0C\u518D\u653E\u91CF\u7AD9\u56DE MA20/MA60 \u533A\u57DF\u3002`,
+    `- \u8F6C\u5F31\uFF1A\u8DCC\u7834\u4E3B\u8981\u652F\u6491\u4E14\u65E0\u6CD5\u5FEB\u901F\u6536\u56DE\uFF0C\u5C24\u5176\u4F34\u968F\u653E\u91CF\u65F6\uFF0C\u77ED\u7EBF\u7ED3\u6784\u8F6C\u5F31\u3002`,
+    `- \u89C2\u5BDF\uFF1A\u5982\u679C\u5728\u652F\u6491\u9644\u8FD1\u7F29\u91CF\u6B62\u8DCC\u5E76\u51FA\u73B0\u653E\u91CF\u9633\u7EBF\uFF0C\u5148\u6309\u53CD\u62BD\u4FEE\u590D\u770B\uFF1B\u6CA1\u6709\u7AD9\u56DE MA20 \u524D\uFF0C\u4E0D\u6309\u8D8B\u52BF\u8F6C\u5F3A\u5904\u7406\u3002`,
+    "",
+    r.warnings.length > 0 ? `\uFF08\u6570\u636E\u8BF4\u660E\uFF1A${r.warnings.join("\uFF1B")}\uFF09` : ""
+  ].join("\n").trim();
 }
 
 // src/parse.ts
@@ -1352,6 +1703,30 @@ function readNodeBody(req) {
     setTimeout(finish, 5e3);
   });
 }
+var shortAiCache = /* @__PURE__ */ new Map();
+var SHORT_AI_TTL_MS = 10 * 60 * 1e3;
+async function shortAiOf(runtime, subject, report, context, enabled) {
+  const started = Date.now();
+  const ruleText = fallbackShortText({ subject, report, context });
+  if (!enabled) {
+    return { ok: false, source: "rule", text: ruleText, ms: 0, error: "\u672A\u542F\u7528 AI \u89E3\u8BFB" };
+  }
+  const key = `${subject.code}:${report.asOf}`;
+  const hit = shortAiCache.get(key);
+  if (hit && Date.now() - hit.at < SHORT_AI_TTL_MS) return hit.value;
+  const prompt = buildShortPrompt({ subject, report, context });
+  const result = await runtime.llm.chat({
+    system: prompt.system,
+    user: prompt.user,
+    temperature: 0.25,
+    // 推理型模型的思考也吃额度：1600 会把「后续触发」压掉半截，给到 2600 才稳。
+    maxTokens: 2600,
+    label: `\u77ED\u7EBF\u89E3\u8BFB \xB7 ${subject.code}`
+  });
+  const value = result.ok && result.text.trim() !== "" ? { ok: true, source: "ai", text: result.text.trim(), model: result.model, ms: Date.now() - started, truncated: result.truncated } : { ok: false, source: "rule", text: ruleText, ms: Date.now() - started, error: result.error ?? "\u6A21\u578B\u8FD4\u56DE\u4E3A\u7A7A" };
+  if (value.ok) shortAiCache.set(key, { at: Date.now(), value });
+  return value;
+}
 function buildRoutes(runtime) {
   return collapseRoutes([
     {
@@ -1459,8 +1834,11 @@ function buildRoutes(runtime) {
           const code = query(request2, "code");
           if (code === void 0) return bad("\u7F3A\u5C11 code");
           if (!/^\d{6}$/.test(code)) return bad("code \u5FC5\u987B\u662F 6 \u4F4D A \u80A1\u4EE3\u7801");
-          const data = await runtime.registry.collect(code, { days: 90, newsLimit: 0, skip: ["finance", "news", "sentiment"] });
-          return ok(buildShortReport(data));
+          const data = await runtime.registry.collect(code, { days: 320, newsLimit: 0, skip: ["finance", "news", "sentiment"] });
+          const report = buildShortReport(data);
+          const context = buildShortContext(data, report);
+          const ai = await shortAiOf(runtime, subjectOf(data), report, context, query(request2, "ai") !== "0");
+          return ok({ ...report, ai });
         } catch (error) {
           return fail(error);
         }
@@ -2417,7 +2795,7 @@ function str(value) {
 function stripTags(input) {
   return input.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
 }
-function ema(values, span) {
+function ema2(values, span) {
   const alpha = 2 / (span + 1);
   const out = [];
   for (let i = 0; i < values.length; i += 1) {
@@ -2426,10 +2804,10 @@ function ema(values, span) {
   return out;
 }
 function macd(closes) {
-  const ema12 = ema(closes, 12);
-  const ema26 = ema(closes, 26);
+  const ema12 = ema2(closes, 12);
+  const ema26 = ema2(closes, 26);
   const diff = closes.map((_, i) => ema12[i] - ema26[i]);
-  const dea = ema(diff, 9);
+  const dea = ema2(diff, 9);
   const hist = diff.map((d, i) => (d - dea[i]) * 2);
   return { diff, dea, hist };
 }
@@ -2472,7 +2850,7 @@ function volumeRatio(values, periods) {
   if (avg === 0) return null;
   return nums[nums.length - 1] / avg;
 }
-function classifyTrend(lastClose, ma20, ma60) {
+function classifyTrend2(lastClose, ma20, ma60) {
   if (ma20 === null || ma60 === null) return "\u6570\u636E\u4E0D\u8DB3";
   if (lastClose > ma20 && ma20 > ma60) return "\u591A\u5934\u6392\u5217";
   if (lastClose < ma20 && ma20 < ma60) return "\u7A7A\u5934\u6392\u5217";
@@ -2511,7 +2889,7 @@ function buildTechnical(code, bars, days) {
       volumeMa5: movingAverage(volumes.filter((v) => typeof v === "number"), 5).slice(-1)[0] ?? null,
       volumeMa20: movingAverage(volumes.filter((v) => typeof v === "number"), 20).slice(-1)[0] ?? null,
       volumeRatioVs20d: volumeRatio(volumes, 20),
-      trend: classifyTrend(lastBar.close, ma20[last] ?? null, ma60[last] ?? null)
+      trend: classifyTrend2(lastBar.close, ma20[last] ?? null, ma60[last] ?? null)
     },
     series: {
       date: tailDates,
@@ -3864,7 +4242,7 @@ var Pipeline = class {
     } else {
       this.begin(run, 4, `${run.masters.length} \u4F4D\u5927\u5E08 \xB7 2 \u8F6E`);
       const rounds = 2;
-      for (let round2 = 1; round2 <= rounds; round2 += 1) {
+      for (let round3 = 1; round3 <= rounds; round3 += 1) {
         for (const slug of run.masters) {
           const meta2 = getMeta(slug);
           if (!meta2) continue;
@@ -3876,23 +4254,23 @@ ${turn.text}`).join("\n\n");
             run.researchManager?.text ? `## \u7814\u7A76\u7ECF\u7406\u7684\u5206\u6B67\u5730\u56FE
 ${run.researchManager.text}
 ` : "",
-            round2 === 1 ? "## \u672C\u8F6E\u8981\u6C42\n\u4F60\u662F\u7B2C 1 \u8F6E\u53D1\u8A00\u3002\u8BF7\u76F4\u63A5\u7ED9\u51FA\u4F60\u5BF9\u4E0A\u8FF0\u6807\u7684\u7684\u5224\u65AD\uFF0C\u4E0D\u5FC5\u56DE\u5E94\u4ED6\u4EBA\u3002" : "",
+            round3 === 1 ? "## \u672C\u8F6E\u8981\u6C42\n\u4F60\u662F\u7B2C 1 \u8F6E\u53D1\u8A00\u3002\u8BF7\u76F4\u63A5\u7ED9\u51FA\u4F60\u5BF9\u4E0A\u8FF0\u6807\u7684\u7684\u5224\u65AD\uFF0C\u4E0D\u5FC5\u56DE\u5E94\u4ED6\u4EBA\u3002" : "",
             previous !== "" ? `## \u5DF2\u53D1\u8A00\u7684\u89C2\u70B9
 ${previous}
 ` : "",
-            round2 === 2 ? "## \u672C\u8F6E\u8981\u6C42\n\u8FD9\u662F\u7B2C 2 \u8F6E\u3002\u8BF7\u9488\u5BF9\u6027\u56DE\u5E94\u5176\u4ED6\u5927\u5E08\u7684\u5177\u4F53\u89C2\u70B9\uFF08\u7528\u540D\u5B57\u79F0\u547C\uFF09\uFF0C\u5E76\u660E\u786E\u4F60\u662F\u5426\u4FEE\u6B63\u81EA\u5DF1\u7684\u7ACB\u573A\u3002" : ""
+            round3 === 2 ? "## \u672C\u8F6E\u8981\u6C42\n\u8FD9\u662F\u7B2C 2 \u8F6E\u3002\u8BF7\u9488\u5BF9\u6027\u56DE\u5E94\u5176\u4ED6\u5927\u5E08\u7684\u5177\u4F53\u89C2\u70B9\uFF08\u7528\u540D\u5B57\u79F0\u547C\uFF09\uFF0C\u5E76\u660E\u786E\u4F60\u662F\u5426\u4FEE\u6B63\u81EA\u5DF1\u7684\u7ACB\u573A\u3002" : ""
           ].filter(Boolean).join("\n");
           const result = await llm.chat({
             system: buildMasterSystemPrompt(slug),
             user,
             temperature: 0.6,
             maxTokens: 3e3,
-            label: `${meta2.name} \u7B2C ${round2} \u8F6E`
+            label: `${meta2.name} \u7B2C ${round3} \u8F6E`
           });
           run.transcript.push({
             slug,
             master: meta2.name,
-            round: round2,
+            round: round3,
             text: result.ok ? result.text : "",
             failed: !result.ok,
             error: result.ok ? void 0 : result.error,

@@ -123,6 +123,16 @@ html[data-hl-theme="dark"] .hl-root{
   font-size:11px;color:var(--dsw-alias-label-tertiary,#8A929E)}
 .hl-picker-grp>.hl-masters{flex:1 1 auto;min-width:0;gap:5px}
 .hl-picker .hl-chip{height:24px;padding:0 9px;font-size:11.5px;border-radius:7px}
+/* AI \u89E3\u8BFB\u6B63\u6587\uFF1A\u6A21\u677F\u56FA\u5B9A\uFF0C\u53EA\u505A\u5C42\u7EA7\uFF0C\u4E0D\u505A\u5BCC\u6587\u672C */
+.hl-ai-body{margin-top:4px}
+.hl-ai-h{margin:14px 0 6px;font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary,#14161A);
+  display:flex;align-items:center;gap:6px}
+.hl-ai-h::before{content:'';width:3px;height:11px;border-radius:2px;background:var(--hl-mark-a,#3A6EA5)}
+.hl-ai-body>.hl-ai-h:first-child{margin-top:2px}
+.hl-ai-p{margin:0 0 6px;font-size:13px;line-height:1.72;color:var(--dsw-alias-label-secondary,#5A6472)}
+.hl-ai-list{margin:0 0 8px;padding-left:16px;list-style:disc}
+.hl-ai-list>li{font-size:12.5px;line-height:1.7;color:var(--dsw-alias-label-secondary,#5A6472);margin-bottom:3px}
+.hl-ai-list>li::marker{color:var(--dsw-alias-label-tertiary,#8A929E)}
 .hl-btn.ghost{background:transparent;border-color:transparent;
   color:var(--dsw-alias-label-tertiary,#8A929E);height:24px;padding:0 7px;font-size:11.5px}
 .hl-btn.ghost:hover{background:var(--dsw-alias-bg-layer-2,#F2F4F7);
@@ -1051,6 +1061,73 @@ function TasksTab(props) {
     }))
   );
 }
+var AI_SECTIONS = ["\u7ED3\u8BBA", "\u4E8B\u5B9E\u6570\u636E", "\u89C4\u5219\u5224\u65AD", "\u5173\u952E\u4EF7\u4F4D", "\u540E\u7EED\u89E6\u53D1", "\u89C4\u5219\u53E3\u5F84"];
+function renderAiText(text) {
+  var blocks = [];
+  var list = [];
+  var key = 0;
+  function flush() {
+    if (list.length === 0) return;
+    blocks.push(h("ul", { key: "ul-" + key, className: "hl-ai-list" }, list.slice()));
+    list = [];
+    key += 1;
+  }
+  String(text || "").split("\n").forEach(function(raw) {
+    var line = raw.trim();
+    if (line === "") {
+      flush();
+      return;
+    }
+    var isSection = AI_SECTIONS.some(function(name3) {
+      return line.indexOf(name3 + "\uFF1A") === 0 || line === name3 + "\uFF1A";
+    });
+    if (isSection) {
+      flush();
+      var name2 = line.slice(0, line.indexOf("\uFF1A"));
+      var rest = line.slice(line.indexOf("\uFF1A") + 1).trim();
+      blocks.push(h("div", { key: "h-" + key, className: "hl-ai-h" }, name2));
+      key += 1;
+      if (rest !== "") blocks.push(h("p", { key: "p-" + key, className: "hl-ai-p" }, rest));
+      key += 1;
+      return;
+    }
+    if (line.indexOf("- ") === 0 || line.indexOf("\xB7 ") === 0) {
+      list.push(h("li", { key: "li-" + key }, line.slice(2)));
+      key += 1;
+      return;
+    }
+    flush();
+    blocks.push(h("p", { key: "p-" + key, className: "hl-ai-p" }, line));
+    key += 1;
+  });
+  flush();
+  return blocks;
+}
+function AiCard(props) {
+  var ai = props.ai;
+  var isAi = ai.source === "ai";
+  var title = isAi ? "AI \u89E3\u8BFB" : "\u89C4\u5219\u89E3\u8BFB";
+  var badge = isAi ? "\u6A21\u578B\u751F\u6210" : "\u6A21\u578B\u4E0D\u53EF\u7528\uFF0C\u89C4\u5219\u515C\u5E95";
+  return h(
+    "div",
+    { className: "hl-card" },
+    h(
+      "div",
+      { className: "hl-card-h" },
+      h("h3", { className: "hl-card-t" }, title),
+      h("span", { className: "hl-badge " + (isAi ? "ok" : "warn") }, badge),
+      ai.model ? h("span", { className: "hl-mono hl-mut", style: { fontSize: 11.5 } }, ai.model) : null,
+      ai.ms ? h("span", { className: "hl-mut", style: { marginLeft: "auto", fontSize: 11.5 } }, "\u8017\u65F6 " + Math.round(ai.ms / 1e3) + " \u79D2") : null
+    ),
+    isAi ? null : h(
+      "p",
+      { className: "hl-card-sub" },
+      (ai.error || "\u5BBF\u4E3B\u6CA1\u6709\u53EF\u7528\u6A21\u578B") + "\u2014\u2014\u4E0B\u9762\u662F\u6309\u540C\u4E00\u6A21\u677F\u7528\u89C4\u5219\u62FC\u7684\uFF0C\u6570\u503C\u4E0E\u4E0A\u9762\u4E00\u81F4\uFF0C\u4E0D\u542B\u63A8\u6D4B\u3002"
+    ),
+    ai.truncated ? h("div", { className: "hl-warn-line" }, "\u6A21\u578B\u8F93\u51FA\u88AB\u957F\u5EA6\u4E0A\u9650\u622A\u65AD\uFF0C\u672B\u5C3E\u53EF\u80FD\u4E0D\u5B8C\u6574") : null,
+    h("div", { className: "hl-ai-body" }, renderAiText(ai.text))
+  );
+}
 var TONE_CLASS = { good: "ok", warn: "warn", neutral: "" };
 function ShortTab(props) {
   var data = props.data;
@@ -1080,7 +1157,12 @@ function ShortTab(props) {
         "div",
         { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 4 } },
         code ? h("span", { className: "hl-mono hl-mut", style: { fontSize: 12.5 } }, "\u5F53\u524D\uFF1A" + code) : null,
-        h("button", { className: "hl-btn sm", disabled: !code || busy, onClick: onRefresh }, busy ? "\u8BA1\u7B97\u4E2D\u2026" : "\u91CD\u65B0\u8BA1\u7B97"),
+        h("button", { className: "hl-btn sm primary", disabled: !code || busy, onClick: function() {
+          onRefresh(true);
+        } }, busy ? "\u5206\u6790\u4E2D\u2026" : "\u91CD\u7B97\uFF08\u542B AI \u89E3\u8BFB\uFF09"),
+        h("button", { className: "hl-btn sm", disabled: !code || busy, onClick: function() {
+          onRefresh(false);
+        } }, "\u53EA\u770B\u89C4\u5219"),
         h("span", { className: "hl-mut", style: { fontSize: 11.5 } }, "\u53EA\u7ED9\u89C2\u5BDF\u6761\u4EF6\uFF0C\u4E0D\u6784\u6210\u4E70\u5356\u5EFA\u8BAE")
       ),
       error ? h("div", { className: "hl-err" }, error) : null
@@ -1157,7 +1239,8 @@ function ShortTab(props) {
           return key + "=" + data.sources[key];
         }).join("\u3000") + "\uFF1B\u751F\u6210\u4E8E " + fmtTime(data.generatedAt)
       )
-    ) : busy ? h("div", { className: "hl-empty" }, "\u6B63\u5728\u6309\u89C4\u5219\u8BA1\u7B97\u2026") : h("div", { className: "hl-empty" }, "\u4E0A\u9762\u641C\u4E00\u53EA\u7968\uFF0C\u7ED3\u679C\u4F1A\u6309\u8D8B\u52BF\u3001\u4F4D\u7F6E\u3001\u52A8\u91CF\u3001\u91CF\u80FD\u3001\u5173\u952E\u4EF7\u4F4D\u5206\u5C42\u5C55\u793A\u3002")
+    ) : busy ? h("div", { className: "hl-empty" }, "\u6B63\u5728\u6309\u89C4\u5219\u8BA1\u7B97\uFF0C\u968F\u540E\u4EA4\u7ED9\u6A21\u578B\u5199\u89E3\u8BFB\uFF08\u7EA6 20\u201340 \u79D2\uFF09\u2026") : h("div", { className: "hl-empty" }, "\u4E0A\u9762\u641C\u4E00\u53EA\u7968\uFF0C\u7ED3\u679C\u4F1A\u6309\u8D8B\u52BF\u3001\u4F4D\u7F6E\u3001\u52A8\u91CF\u3001\u91CF\u80FD\u3001\u5173\u952E\u4EF7\u4F4D\u5206\u5C42\u5C55\u793A\u3002"),
+    data && data.ai ? h(AiCard, { ai: data.ai }) : null
   );
 }
 function LoadFail(props) {
@@ -2024,12 +2107,13 @@ function Workbench() {
       }
     };
   }, [activeRun && activeRun.id, activeRun && activeRun.status]);
-  function loadShort(code) {
+  function loadShort(code, withAi) {
     if (!code) return;
     setShortErr("");
     setShortBusy(true);
     setShortCode(code);
-    api("/short?code=" + encodeURIComponent(code)).then(function(value) {
+    var query = "/short?code=" + encodeURIComponent(code) + (withAi === false ? "&ai=0" : "");
+    api(query).then(function(value) {
       setShortBusy(false);
       setShortData(value);
     }).catch(function(err) {
@@ -2222,8 +2306,8 @@ function Workbench() {
         onPick: function(hit) {
           loadShort(hit.code);
         },
-        onRefresh: function() {
-          loadShort(shortCode);
+        onRefresh: function(withAi) {
+          loadShort(shortCode, withAi !== false);
         }
       }) : null,
       tab === "tasks" ? h(TasksTab, {
