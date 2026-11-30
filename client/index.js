@@ -128,6 +128,20 @@ html[data-hl-theme="dark"] .hl-root{
   background:linear-gradient(160deg,var(--hl-mark-b),var(--hl-mark-a))}
 .hl-chip.on .hl-dot{background:#E8C07A}
 .hl-chip.off{opacity:.42;cursor:not-allowed}
+/* 选人区：挪到「开始论股」之前，默认展开，靠紧凑排版换首屏可见 */
+.hl-picker{margin-top:12px;padding:10px 12px;border-radius:10px;
+  background:var(--hl-inset);border:1px solid var(--dsw-alias-border-l,#DCE0E6)}
+.hl-picker-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hl-picker-t{font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary,#14161A)}
+.hl-picker-grp{display:flex;gap:8px;align-items:flex-start;margin-top:8px}
+.hl-picker-grp>.hl-school{flex:0 0 58px;margin:3px 0 0;text-align:right;line-height:1.2;
+  font-size:11px;color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-picker-grp>.hl-masters{flex:1 1 auto;min-width:0;gap:5px}
+.hl-picker .hl-chip{height:24px;padding:0 9px;font-size:11.5px;border-radius:7px}
+.hl-btn.ghost{background:transparent;border-color:transparent;
+  color:var(--dsw-alias-label-tertiary,#8A929E);height:24px;padding:0 7px;font-size:11.5px}
+.hl-btn.ghost:hover{background:var(--dsw-alias-bg-layer-2,#F2F4F7);
+  color:var(--dsw-alias-label-primary,#14161A)}
 /* 标的搜索：输入框 + 下拉候选 + 已选标签 */
 .hl-search{position:relative;margin-bottom:8px}
 .hl-suggest{position:absolute;z-index:20;left:0;right:0;top:calc(100% + 4px);max-height:246px;overflow:auto;
@@ -824,6 +838,12 @@ function DebateTab(props) {
   var selected = form.masters
   var running = activeRun && activeRun.status === 'running'
 
+  // 选人区默认展开：它原本排在「开始论股」之后，用户点完按钮才发现有得选。
+  // 现在挪到按钮前面并默认展开，展开态用紧凑排版，不至于把按钮顶出首屏。
+  var openState = useState(true)
+  var open = openState[0]
+  var setOpen = openState[1]
+
   var bySchool = useMemo(function () {
     var map = {}
     var order = []
@@ -836,6 +856,8 @@ function DebateTab(props) {
     })
     return { map: map, order: order }
   }, [masters])
+
+  var mastersCount = (masters || []).length
 
   /**
    * 用函数式 setForm：连点两位大师时，两次 click 拿到的是同一份旧 form，
@@ -896,34 +918,63 @@ function DebateTab(props) {
             h('span', { className: 'hl-mut', style: { fontSize: 11.5, alignSelf: 'center' } },
               '共 ' + picked.length + ' 只'))
         : null,
-      h('div', { style: { display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' } },
+      h('div', { className: 'hl-picker' },
+        h('div', { className: 'hl-picker-h' },
+          h('span', { className: 'hl-picker-t' }, '选大师'),
+          h('span', { className: 'hl-mut', style: { fontSize: 11.5 } },
+            selected.length + '/' + MAX_MASTERS +
+            (selected.length === 0 ? ' 不选则跳过圆桌，由研究经理按分歧点挑' : ' 已选，再点一次取消')),
+          h('button', {
+            className: 'hl-btn sm ghost',
+            style: { marginLeft: 'auto' },
+            onClick: function () { setOpen(!open) },
+          }, open ? '收起' : '展开 ' + mastersCount + ' 位'),
+        ),
+
+        selected.length > 0 && !open
+          ? h('div', { className: 'hl-masters', style: { marginTop: 6 } },
+              selected.map(function (slug) {
+                var meta = null
+                ;(masters || []).forEach(function (item) { if (item.slug === slug) meta = item })
+                return h('div', {
+                  key: 'sel-' + slug,
+                  className: 'hl-chip on',
+                  title: '点一下移除',
+                  onClick: function () { toggleMaster(slug) },
+                }, h('span', { className: 'hl-dot' }), meta ? meta.name : slug)
+              }))
+          : null,
+
+        open
+          ? bySchool.order.map(function (school) {
+              return h('div', { key: 'school-' + school, className: 'hl-picker-grp' },
+                h('div', { className: 'hl-school' }, school),
+                h('div', { className: 'hl-masters' }, bySchool.map[school].map(function (master) {
+                  var on = selected.indexOf(master.slug) >= 0
+                  var disabled = !on && selected.length >= MAX_MASTERS
+                  return h('div', {
+                    key: 'master-' + master.slug,
+                    className: 'hl-chip' + (on ? ' on' : '') + (disabled ? ' off' : ''),
+                    title: master.tagline || '',
+                    onClick: function () { if (!disabled) toggleMaster(master.slug) },
+                  }, master.name)
+                })),
+              )
+            })
+          : null,
+      ),
+
+      h('div', { style: { display: 'flex', gap: 8, marginTop: 12, alignItems: 'center', flexWrap: 'wrap' } },
         h('button', {
           className: 'hl-btn primary',
           disabled: submitting || running || form.input.trim() === '',
           onClick: onStart,
         }, running ? '正在论股…' : submitting ? '提交中…' : '开始论股'),
         h('span', { className: 'hl-mut', style: { fontSize: 12 } },
-          '选 ' + selected.length + '/' + MAX_MASTERS + ' 位大师' + (selected.length === 0 ? '（不选则跳过圆桌）' : '')),
+          selected.length === 0 ? '跳过圆桌，只跑分析师与风控' : '圆桌 ' + selected.length + ' 位，约 1–5 分钟'),
         error ? h('span', { className: 'hl-err', style: { margin: 0, flex: '1 1 100%' } }, error) : null,
       ),
 
-      h('div', { className: 'hl-divider' }),
-      h('span', { className: 'hl-label' }, '大师圆桌（最多 3 位）'),
-      bySchool.order.map(function (school) {
-        return h('div', { key: 'school-' + school },
-          h('div', { className: 'hl-school' }, school),
-          h('div', { className: 'hl-masters' }, bySchool.map[school].map(function (master) {
-            var on = selected.indexOf(master.slug) >= 0
-            var disabled = !on && selected.length >= MAX_MASTERS
-            return h('div', {
-              key: 'master-' + master.slug,
-              className: 'hl-chip' + (on ? ' on' : '') + (disabled ? ' off' : ''),
-              title: master.tagline || '',
-              onClick: function () { if (!disabled) toggleMaster(master.slug) },
-            }, master.name)
-          })),
-        )
-      }),
     ),
 
     activeRun

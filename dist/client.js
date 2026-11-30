@@ -113,6 +113,20 @@ html[data-hl-theme="dark"] .hl-root{
   background:linear-gradient(160deg,var(--hl-mark-b),var(--hl-mark-a))}
 .hl-chip.on .hl-dot{background:#E8C07A}
 .hl-chip.off{opacity:.42;cursor:not-allowed}
+/* \u9009\u4EBA\u533A\uFF1A\u632A\u5230\u300C\u5F00\u59CB\u8BBA\u80A1\u300D\u4E4B\u524D\uFF0C\u9ED8\u8BA4\u5C55\u5F00\uFF0C\u9760\u7D27\u51D1\u6392\u7248\u6362\u9996\u5C4F\u53EF\u89C1 */
+.hl-picker{margin-top:12px;padding:10px 12px;border-radius:10px;
+  background:var(--hl-inset);border:1px solid var(--dsw-alias-border-l,#DCE0E6)}
+.hl-picker-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hl-picker-t{font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary,#14161A)}
+.hl-picker-grp{display:flex;gap:8px;align-items:flex-start;margin-top:8px}
+.hl-picker-grp>.hl-school{flex:0 0 58px;margin:3px 0 0;text-align:right;line-height:1.2;
+  font-size:11px;color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-picker-grp>.hl-masters{flex:1 1 auto;min-width:0;gap:5px}
+.hl-picker .hl-chip{height:24px;padding:0 9px;font-size:11.5px;border-radius:7px}
+.hl-btn.ghost{background:transparent;border-color:transparent;
+  color:var(--dsw-alias-label-tertiary,#8A929E);height:24px;padding:0 7px;font-size:11.5px}
+.hl-btn.ghost:hover{background:var(--dsw-alias-bg-layer-2,#F2F4F7);
+  color:var(--dsw-alias-label-primary,#14161A)}
 /* \u6807\u7684\u641C\u7D22\uFF1A\u8F93\u5165\u6846 + \u4E0B\u62C9\u5019\u9009 + \u5DF2\u9009\u6807\u7B7E */
 .hl-search{position:relative;margin-bottom:8px}
 .hl-suggest{position:absolute;z-index:20;left:0;right:0;top:calc(100% + 4px);max-height:246px;overflow:auto;
@@ -776,6 +790,9 @@ function DebateTab(props) {
   var onRefresh = props.onRefresh;
   var selected = form.masters;
   var running = activeRun && activeRun.status === "running";
+  var openState = useState(true);
+  var open = openState[0];
+  var setOpen = openState[1];
   var bySchool = useMemo(function() {
     var map = {};
     var order = [];
@@ -788,6 +805,7 @@ function DebateTab(props) {
     });
     return { map, order };
   }, [masters]);
+  var mastersCount = (masters || []).length;
   function toggleMaster(slug) {
     setForm(function(prev) {
       var current = prev.masters || [];
@@ -862,7 +880,65 @@ function DebateTab(props) {
       ) : null,
       h(
         "div",
-        { style: { display: "flex", gap: 8, marginTop: 10, alignItems: "center", flexWrap: "wrap" } },
+        { className: "hl-picker" },
+        h(
+          "div",
+          { className: "hl-picker-h" },
+          h("span", { className: "hl-picker-t" }, "\u9009\u5927\u5E08"),
+          h(
+            "span",
+            { className: "hl-mut", style: { fontSize: 11.5 } },
+            selected.length + "/" + MAX_MASTERS + (selected.length === 0 ? " \u4E0D\u9009\u5219\u8DF3\u8FC7\u5706\u684C\uFF0C\u7531\u7814\u7A76\u7ECF\u7406\u6309\u5206\u6B67\u70B9\u6311" : " \u5DF2\u9009\uFF0C\u518D\u70B9\u4E00\u6B21\u53D6\u6D88")
+          ),
+          h("button", {
+            className: "hl-btn sm ghost",
+            style: { marginLeft: "auto" },
+            onClick: function() {
+              setOpen(!open);
+            }
+          }, open ? "\u6536\u8D77" : "\u5C55\u5F00 " + mastersCount + " \u4F4D")
+        ),
+        selected.length > 0 && !open ? h(
+          "div",
+          { className: "hl-masters", style: { marginTop: 6 } },
+          selected.map(function(slug) {
+            var meta = null;
+            (masters || []).forEach(function(item) {
+              if (item.slug === slug) meta = item;
+            });
+            return h("div", {
+              key: "sel-" + slug,
+              className: "hl-chip on",
+              title: "\u70B9\u4E00\u4E0B\u79FB\u9664",
+              onClick: function() {
+                toggleMaster(slug);
+              }
+            }, h("span", { className: "hl-dot" }), meta ? meta.name : slug);
+          })
+        ) : null,
+        open ? bySchool.order.map(function(school) {
+          return h(
+            "div",
+            { key: "school-" + school, className: "hl-picker-grp" },
+            h("div", { className: "hl-school" }, school),
+            h("div", { className: "hl-masters" }, bySchool.map[school].map(function(master) {
+              var on = selected.indexOf(master.slug) >= 0;
+              var disabled = !on && selected.length >= MAX_MASTERS;
+              return h("div", {
+                key: "master-" + master.slug,
+                className: "hl-chip" + (on ? " on" : "") + (disabled ? " off" : ""),
+                title: master.tagline || "",
+                onClick: function() {
+                  if (!disabled) toggleMaster(master.slug);
+                }
+              }, master.name);
+            }))
+          );
+        }) : null
+      ),
+      h(
+        "div",
+        { style: { display: "flex", gap: 8, marginTop: 12, alignItems: "center", flexWrap: "wrap" } },
         h("button", {
           className: "hl-btn primary",
           disabled: submitting || running || form.input.trim() === "",
@@ -871,31 +947,10 @@ function DebateTab(props) {
         h(
           "span",
           { className: "hl-mut", style: { fontSize: 12 } },
-          "\u9009 " + selected.length + "/" + MAX_MASTERS + " \u4F4D\u5927\u5E08" + (selected.length === 0 ? "\uFF08\u4E0D\u9009\u5219\u8DF3\u8FC7\u5706\u684C\uFF09" : "")
+          selected.length === 0 ? "\u8DF3\u8FC7\u5706\u684C\uFF0C\u53EA\u8DD1\u5206\u6790\u5E08\u4E0E\u98CE\u63A7" : "\u5706\u684C " + selected.length + " \u4F4D\uFF0C\u7EA6 1\u20135 \u5206\u949F"
         ),
         error ? h("span", { className: "hl-err", style: { margin: 0, flex: "1 1 100%" } }, error) : null
-      ),
-      h("div", { className: "hl-divider" }),
-      h("span", { className: "hl-label" }, "\u5927\u5E08\u5706\u684C\uFF08\u6700\u591A 3 \u4F4D\uFF09"),
-      bySchool.order.map(function(school) {
-        return h(
-          "div",
-          { key: "school-" + school },
-          h("div", { className: "hl-school" }, school),
-          h("div", { className: "hl-masters" }, bySchool.map[school].map(function(master) {
-            var on = selected.indexOf(master.slug) >= 0;
-            var disabled = !on && selected.length >= MAX_MASTERS;
-            return h("div", {
-              key: "master-" + master.slug,
-              className: "hl-chip" + (on ? " on" : "") + (disabled ? " off" : ""),
-              title: master.tagline || "",
-              onClick: function() {
-                if (!disabled) toggleMaster(master.slug);
-              }
-            }, master.name);
-          }))
-        );
-      })
+      )
     ),
     activeRun ? h(
       "div",
