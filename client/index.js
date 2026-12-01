@@ -385,16 +385,75 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
 .hl-task-sub{font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8A929E);
   margin-top:3px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hl-task-time{font-size:11.5px;flex:0 0 auto;font-variant-numeric:tabular-nums}
+.hl-task-actions{display:flex;gap:8px;align-items:center;flex:0 0 auto}
 /* 窄面板：一行放不下「代码 + 徽标 + 时间 + 两个按钮」。让主体占满第一行，
    按钮换到第二行靠右，比把它们压在代码上可读得多。 */
 @media (max-width:640px){
   .hl-task{flex-wrap:wrap;row-gap:8px}
-  .hl-task-main{flex:1 1 100%}
+  .hl-task-main{flex:1 1 auto}
   .hl-task-t{flex-wrap:wrap}
-  .hl-task-code{max-width:100%}
+  .hl-task-names{flex-wrap:wrap;max-width:100%}
   .hl-task-time{display:none}
-  .hl-task .hl-btn.cta{margin-left:auto}
+  .hl-task-actions{flex:1 1 100%;justify-content:flex-end}
 }
+
+/* 分段切换：圆桌 / 短线。两类的节奏差得远（圆桌几分钟一单，短线一天十几单），
+   混在一列里短线会把圆桌挤到看不见，所以先分类再看列表。 */
+.hl-seg{display:inline-flex;gap:2px;padding:2px;border-radius:9px;margin-left:6px;
+  background:var(--hl-inset);border:1px solid var(--dsw-alias-border-l,#E9EDF1)}
+.hl-seg-btn{font-family:inherit;font-size:12px;line-height:1;padding:7px 11px;border-radius:7px;
+  border:0;background:none;color:var(--dsw-alias-label-secondary,#5A6472);cursor:pointer;
+  display:inline-flex;align-items:center;gap:6px;transition:background .16s,color .16s}
+.hl-seg-btn:hover{color:var(--dsw-alias-label-primary,#14161A)}
+.hl-seg-btn.on{background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#14161A);
+  font-weight:600;box-shadow:0 1px 2px rgba(20,22,26,.12)}
+.hl-seg-n{font-size:10.5px;font-variant-numeric:tabular-nums;opacity:.6;font-weight:400}
+/* 深色下 bg-layer-1 比轨道更暗，选中项会「陷下去」。换成一层浅色高光才像被选中。 */
+body[data-ds-dark-theme] .hl-seg-btn.on,
+html[data-hl-theme="dark"] .hl-seg-btn.on{background:rgba(255,255,255,.15)}
+.hl-task-names{display:flex;align-items:baseline;gap:9px;min-width:0;overflow:hidden}
+.hl-task-sym{display:inline-flex;align-items:baseline;gap:5px;min-width:0}
+.hl-task-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hl-task-num{font-size:11.5px;font-variant-numeric:tabular-nums;flex:0 0 auto;
+  color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-task-kind{font-size:10.5px;padding:1px 6px;border-radius:5px;flex:0 0 auto;
+  background:var(--hl-inset);color:var(--dsw-alias-label-secondary,#5A6472)}
+
+/* 当前标的 chip：原来只是「当前：000786」一行灰字，紧挨着按钮，看起来像输入框的残留。
+   做成带 × 的 chip，才看得出「这是已选中的标的，能换掉」。 */
+.hl-pick-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px}
+.hl-codechip{display:inline-flex;align-items:center;gap:7px;padding:4px 5px 4px 10px;border-radius:8px;
+  background:var(--hl-inset);border:1px solid var(--dsw-alias-border-l,#E9EDF1);
+  font-size:12.5px;line-height:1.5}
+.hl-codechip b{font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.hl-codechip em{font-style:normal;color:var(--dsw-alias-label-secondary,#5A6472)}
+.hl-codechip-empty{padding:5px 10px;border-radius:8px;font-size:12px;
+  border:1px dashed var(--dsw-alias-border-l,#E9EDF1);color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-chip-x{width:18px;height:18px;border-radius:5px;border:0;background:none;cursor:pointer;
+  color:var(--dsw-alias-label-tertiary,#8A929E);font-size:13px;line-height:1;font-family:inherit;
+  display:inline-flex;align-items:center;justify-content:center}
+.hl-chip-x:hover{background:var(--dsw-alias-bg-layer-2,#F2F4F7);color:var(--dsw-alias-label-primary,#14161A)}
+
+/* 分析中的占位：原来只有一句居中的灰字，下面一大片空白，像页面坏了。
+   给一条进度条 + 三步说明 + 真实计时，用户才知道在等什么、还要等多久。 */
+.hl-spinner{width:12px;height:12px;border-radius:50%;flex:0 0 auto;
+  border:2px solid var(--hl-run-fg);border-top-color:transparent;animation:hl-spin .8s linear infinite}
+@keyframes hl-spin{to{transform:rotate(360deg)}}
+.hl-pending-h{display:flex;align-items:center;gap:9px}
+.hl-pending-h h3{font-size:13.5px;font-weight:600;margin:0}
+.hl-pending-bar{position:relative;height:3px;border-radius:2px;overflow:hidden;margin:13px 0 14px;
+  background:var(--hl-inset)}
+.hl-pending-bar i{position:absolute;top:0;left:-38%;width:38%;height:100%;border-radius:2px;
+  background:var(--hl-run-fg);opacity:.75;animation:hl-slide 1.4s ease-in-out infinite}
+@keyframes hl-slide{0%{left:-38%}100%{left:100%}}
+.hl-pending-steps{display:flex;flex-direction:column;gap:7px}
+.hl-pending-step{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.5;
+  color:var(--dsw-alias-label-secondary,#5A6472)}
+.hl-pending-step i{width:5px;height:5px;border-radius:50%;margin-top:6px;flex:0 0 auto;
+  background:var(--hl-run-fg);opacity:.35;animation:hl-dot 1.6s ease-in-out infinite}
+.hl-pending-step:nth-child(2) i{animation-delay:.25s}
+.hl-pending-step:nth-child(3) i{animation-delay:.5s}
+@keyframes hl-dot{0%,100%{opacity:.28}50%{opacity:.85}}
 
 /* 涨红跌绿：A 股口径，别照搬欧美 */
 .hl-up{color:var(--hl-up);font-weight:600}
@@ -1149,6 +1208,12 @@ function DebateTab(props) {
 
 /* ── 任务 tab ─────────────────────────────────────────────────────────── */
 
+/** 任务分类。老记录没有 kind 字段，按 mode 推断——短线是 mode:'short'。 */
+function runKind(run) {
+  if (run && (run.kind === 'short' || run.kind === 'roundtable')) return run.kind
+  return run && run.mode === 'short' ? 'short' : 'roundtable'
+}
+
 function TasksTab(props) {
   var runs = props.runs
   var loading = props.loading
@@ -1157,50 +1222,91 @@ function TasksTab(props) {
   var onDelete = props.onDelete
   var onReload = props.onReload
 
+  // null 表示「跟随最近一条」：刚跑完短线进来，第一眼就该看见短线的成果，
+  // 而不是先看到半个月前的圆桌、再去想「我刚跑的那条呢」。
+  var picked = useState(null)
+  var pickedKind = picked[0]
+  var setPickedKind = picked[1]
+
   if (loading) return h('div', { className: 'hl-empty' }, '加载中…')
 
-  var live = (runs || []).filter(function (run) {
+  var all = runs || []
+  var round = all.filter(function (run) { return runKind(run) === 'roundtable' })
+  var short = all.filter(function (run) { return runKind(run) === 'short' })
+  var kind = pickedKind || (all.length > 0 ? runKind(all[0]) : 'roundtable')
+  var current = kind === 'short' ? short : round
+
+  var live = current.filter(function (run) {
     return run.status === 'running' || run.status === 'pending'
   })
-  var finished = (runs || []).filter(function (run) {
+  var finished = current.filter(function (run) {
     return run.status !== 'running' && run.status !== 'pending'
   })
 
-  function section(title, list, badgeKind) {
-    if (list.length === 0) return null
-    return h('div', { key: 'sec-' + title, className: 'hl-sec' },
-      h('div', { className: 'hl-sec-h' },
-        h('span', { className: 'hl-sec-t' }, title),
-        h('span', { className: 'hl-badge ' + (badgeKind || '') }, list.length + ' 条'),
-      ),
-      h('div', { className: 'hl-list' }, list.map(function (run) {
-        return h(RunItem, {
-          key: 'run-' + run.id,
-          run: run,
-          current: run.id === currentId,
-          onOpen: onOpen,
-          onDelete: onDelete,
-        })
-      })),
-    )
+  function segBtn(id, text, count) {
+    return h('button', {
+      key: 'seg-' + id,
+      className: 'hl-seg-btn' + (kind === id ? ' on' : ''),
+      onClick: function () { setPickedKind(id) },
+    }, text, h('span', { className: 'hl-seg-n' }, String(count)))
   }
+
+  function rows(list) {
+    return h('div', { className: 'hl-list' }, list.map(function (run) {
+      return h(RunItem, {
+        key: 'run-' + run.id,
+        run: run,
+        current: run.id === currentId,
+        onOpen: onOpen,
+        onDelete: onDelete,
+      })
+    }))
+  }
+
+  var hint = kind === 'short'
+    ? '短线每跑一次都会存一份当时的报告，点开就是那天那张卡，不会重新取数。'
+    : '进行中的任务每 3 秒自动刷新；切到别的页面也不会中断，跑完会自动落到下面。'
 
   return h('div', null,
     h('div', { className: 'hl-card-h' },
       h('h3', { className: 'hl-card-t' }, '任务'),
-      h('span', { className: 'hl-card-sub' }, (runs || []).length + ' 条记录'),
+      h('div', { className: 'hl-seg' },
+        segBtn('roundtable', '圆桌', round.length),
+        segBtn('short', '短线', short.length),
+      ),
       h('button', { className: 'hl-btn sm', style: { marginLeft: 'auto' }, onClick: onReload }, '刷新'),
     ),
-    (runs || []).length === 0
-      ? h(Empty, { title: '还没有任务记录', hint: '去「论股」跑一次，结果会存在本机' })
+
+    current.length === 0
+      ? h(Empty, {
+          title: kind === 'short' ? '还没有短线记录' : '还没有圆桌记录',
+          hint: kind === 'short'
+            ? '去「短线」搜一只票，带 AI 解读跑完会自动存一条'
+            : '去「论股」跑一次，结果会存在本机',
+        })
       : h('div', null,
-          // 进行中排在最上面：用户点开任务页，第一个想知道的就是「刚才那单跑到哪了」。
-          section('正在跑', live, 'warn'),
-          section('已完成', finished, ''),
+          // 进行中永远排在本类最上面：点开任务页第一个想知道的就是「刚才那单跑到哪了」。
           live.length > 0
-            ? h('p', { className: 'hl-card-sub', style: { marginTop: 10 } },
-                '进行中的任务每 3 秒自动刷新；切到别的页面也不会中断，跑完会自动落到「已完成」。')
+            ? h('div', { className: 'hl-sec' },
+                h('div', { className: 'hl-sec-h' },
+                  h('span', { className: 'hl-sec-t' }, '正在跑'),
+                  h('span', { className: 'hl-badge warn' }, live.length + ' 条'),
+                ),
+                rows(live),
+              )
             : null,
+          finished.length > 0
+            ? h('div', { className: 'hl-sec' },
+                live.length > 0
+                  ? h('div', { className: 'hl-sec-h' },
+                      h('span', { className: 'hl-sec-t' }, '已完成'),
+                      h('span', { className: 'hl-badge' }, finished.length + ' 条'),
+                    )
+                  : null,
+                rows(finished),
+              )
+            : null,
+          h('p', { className: 'hl-card-sub', style: { marginTop: 12 } }, hint),
         ),
   )
 }
@@ -1216,7 +1322,23 @@ function RunItem(props) {
   var run = props.run
   var running = run.status === 'running' || run.status === 'pending'
   var failed = run.status === 'failed'
-  var label = (run.names && run.names.length ? run.names : run.codes || []).slice(0, 3).join('、')
+  // 名称与代码都要露出来：只给名字认不出是哪只票，只给代码又等于没有名字。
+  // 历史记录里 names 存的就是代码本身（那时还没取到行情），这种情况只显示一次代码。
+  var isShort = runKind(run) === 'short'
+  var codes = run.codes || []
+  var names = run.names || []
+  var shown = codes.slice(0, 2)
+  var targets = shown.map(function (code, index) {
+    var name = String(names[index] || '').trim()
+    var known = name !== '' && name !== code
+    return h('span', { key: 'sym-' + code, className: 'hl-task-sym' },
+      known ? h('span', { className: 'hl-task-name' }, name) : null,
+      h('span', { className: 'hl-task-num' }, code),
+    )
+  })
+  if (codes.length > shown.length) {
+    targets.push(h('span', { key: 'sym-more', className: 'hl-task-num' }, '等 ' + codes.length + ' 只'))
+  }
 
   // 摘要里带 markdown 记号（#、**、- ），列表里只留一句话，去掉符号。
   var brief = String(run.summary || '')
@@ -1237,22 +1359,24 @@ function RunItem(props) {
     h('span', { className: 'hl-task-dot ' + (running ? 'run' : failed ? 'bad' : 'ok') }),
     h('div', { className: 'hl-task-main' },
       h('div', { className: 'hl-task-t' },
-        h('span', { className: 'hl-task-code' }, label || '—'),
-        h('span', { className: 'hl-mut', style: { fontSize: 11.5 } }, run.mode || ''),
+        h('span', { className: 'hl-task-names' }, targets.length > 0 ? targets : '—'),
+        h('span', { className: 'hl-task-kind' }, isShort ? '短线' : '圆桌'),
         h('span', { className: 'hl-badge ' + (running ? 'warn' : failed ? 'bad' : 'ok') },
           running ? '进行中' : failed ? '失败' : '已完成'),
       ),
       h('div', { className: 'hl-task-sub' }, sub),
     ),
     h('span', { className: 'hl-mut hl-task-time' }, fmtTime(run.createdAt)),
-    h('button', {
-      className: 'hl-btn sm cta',
-      onClick: function (event) { event.stopPropagation(); props.onOpen(run.id) },
-    }, running ? '查看进度 →' : failed ? '看失败原因 →' : '查看成果 →'),
-    h('button', {
-      className: 'hl-btn sm danger',
-      onClick: function (event) { event.stopPropagation(); props.onDelete(run.id) },
-    }, '删除'),
+    h('div', { className: 'hl-task-actions' },
+      h('button', {
+        className: 'hl-btn sm cta',
+        onClick: function (event) { event.stopPropagation(); props.onOpen(run.id) },
+      }, running ? '查看进度 →' : failed ? '看失败原因 →' : isShort ? '查看报告 →' : '查看成果 →'),
+      h('button', {
+        className: 'hl-btn sm danger',
+        onClick: function (event) { event.stopPropagation(); props.onDelete(run.id) },
+      }, '删除'),
+    ),
   )
 }
 
@@ -1333,24 +1457,53 @@ function ShortTab(props) {
   var error = props.error
   var onPick = props.onPick
   var onRefresh = props.onRefresh
+  var onClear = props.onClear
+  var onOpenTasks = props.onOpenTasks
   var code = props.code
+  var name = (data && data.name && data.name !== code ? data.name : '') || props.name || ''
 
   return h('div', null,
     h('div', { className: 'hl-card' },
       h('div', { className: 'hl-card-h' },
         h('h3', { className: 'hl-card-t' }, '短线诊股'),
-        h('p', { className: 'hl-card-sub' }, '按固定技术规则看趋势、位置、动量、量能与关键价位，不走大模型，秒出'),
+        h('p', { className: 'hl-card-sub' }, '按固定技术规则算趋势、位置、动量、量能与关键价位，先出事实，再让模型写话'),
       ),
       h(SymbolSearch, {
         onPick: function (hit) { onPick(hit) },
       }),
-      h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 } },
-        code ? h('span', { className: 'hl-mono hl-mut', style: { fontSize: 12.5 } }, '当前：' + code) : null,
-        h('button', { className: 'hl-btn sm primary', disabled: !code || busy, onClick: function () { onRefresh(true) } }, busy ? '分析中…' : '重算（含 AI 解读）'),
-        h('button', { className: 'hl-btn sm', disabled: !code || busy, onClick: function () { onRefresh(false) } }, '只看规则'),
-        h('span', { className: 'hl-mut', style: { fontSize: 11.5 } }, '只给观察条件，不构成买卖建议'),
+      // 「当前：000786」原来是一行灰字贴在按钮左边，看着像输入框里漏出来的内容。
+      // 做成带 × 的 chip：一眼看得出这是「已选中的标的」，想换就点搜框、想清就点 ×。
+      h('div', { className: 'hl-pick-row' },
+        code
+          ? h('span', { className: 'hl-codechip' },
+              h('b', null, code),
+              name !== '' ? h('em', null, name) : null,
+              h('button', {
+                className: 'hl-chip-x',
+                title: '清除当前标的',
+                onClick: function () { onClear && onClear() },
+              }, '×'),
+            )
+          : h('span', { className: 'hl-codechip-empty' }, '还没选标的'),
+        h('div', { style: { marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' } },
+          h('button', {
+            className: 'hl-btn sm primary',
+            disabled: !code || busy,
+            onClick: function () { onRefresh(true) },
+          }, busy
+            ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+                h('span', { className: 'hl-spinner' }), '分析中')
+            : (data ? '重新分析' : '分析（含 AI 解读）')),
+          h('button', {
+            className: 'hl-btn sm',
+            disabled: !code || busy,
+            onClick: function () { onRefresh(false) },
+          }, '只看规则'),
+        ),
       ),
       error ? h('div', { className: 'hl-err' }, error) : null,
+      h('p', { className: 'hl-card-sub', style: { marginTop: 10 } },
+        '只给观察条件，不构成买卖建议；带 AI 的每次分析都会存一份，可在「任务 → 短线」回看。'),
     ),
 
     data
@@ -1359,6 +1512,7 @@ function ShortTab(props) {
             h('h3', { className: 'hl-card-t' }, data.name + ' ' + data.code),
             h('span', { className: 'hl-badge ' + (data.changePct === null ? '' : data.changePct >= 0 ? 'up' : 'down') },
               data.price === null ? '价格缺失' : fmtNum(data.price) + '　' + (data.changePct === null ? '—' : fmtPct(data.changePct))),
+            data.savedAt ? h('span', { className: 'hl-badge' }, '历史 · ' + fmtTime(data.savedAt)) : null,
             h('span', { className: 'hl-mut', style: { marginLeft: 'auto', fontSize: 11.5 } }, '日线截至 ' + (data.asOf || '—')),
           ),
           data.priceNote ? h('div', { className: 'hl-warn-line' }, data.priceNote) : null,
@@ -1411,12 +1565,58 @@ function ShortTab(props) {
           h('div', { className: 'hl-mut', style: { fontSize: 11.5, marginTop: 10 } },
             '数据源 ' + Object.keys(data.sources || {}).map(function (key) { return key + '=' + data.sources[key] }).join('　') +
             '；生成于 ' + fmtTime(data.generatedAt)),
+          data.runId && !data.savedAt
+            ? h('div', { style: { marginTop: 8, display: 'flex', alignItems: 'center', gap: 8 } },
+                h('span', { className: 'hl-mut', style: { fontSize: 11.5 } }, '这份已存进任务'),
+                h('button', {
+                  className: 'hl-btn sm',
+                  onClick: function () { onOpenTasks && onOpenTasks() },
+                }, '在任务里回看 →'),
+              )
+            : null,
         )
       : busy
-        ? h('div', { className: 'hl-empty' }, '正在按规则计算，随后交给模型写解读（约 20–40 秒）…')
+        ? h(ShortPending, { code: code })
         : h('div', { className: 'hl-empty' }, '上面搜一只票，结果会按趋势、位置、动量、量能、关键价位分层展示。'),
 
     data && data.ai ? h(AiCard, { ai: data.ai }) : null,
+  )
+}
+
+/**
+ * 分析中的占位卡。
+ *
+ * 原来这里只有一句居中灰字，下面一整个白屏——用户的判断是「卡住了」。
+ * 现在给三步说明 + 真实秒表：规则那步几秒就过，慢的是模型写解读，说清楚才不会让人以为死了。
+ */
+function ShortPending(props) {
+  var elapsed = useState(0)
+  var seconds = elapsed[0]
+  var setSeconds = elapsed[1]
+
+  useEffect(function () {
+    var startedAt = Date.now()
+    var timer = setInterval(function () {
+      setSeconds(Math.round((Date.now() - startedAt) / 1000))
+    }, 500)
+    return function () { clearInterval(timer) }
+  }, [props.code])
+
+  return h('div', { className: 'hl-card' },
+    h('div', { className: 'hl-pending-h' },
+      h('span', { className: 'hl-spinner' }),
+      h('h3', null, '正在分析 ' + props.code),
+      h('span', { className: 'hl-mut', style: { marginLeft: 'auto', fontSize: 11.5, fontVariantNumeric: 'tabular-nums' } },
+        seconds + ' 秒'),
+    ),
+    h('div', { className: 'hl-pending-bar' }, h('i')),
+    h('div', { className: 'hl-pending-steps' },
+      h('div', { className: 'hl-pending-step' }, h('i'), h('span', null, '取日线（近 320 根，够算 MA120 和 120 日区间）')),
+      h('div', { className: 'hl-pending-step' }, h('i'), h('span', null, '按规则算趋势 / 位置 / 动量 / 量能 / 关键价位')),
+      h('div', { className: 'hl-pending-step' }, h('i'), h('span', null, '交给模型写解读——这一步最慢，通常 20–40 秒')),
+    ),
+    h('p', { className: 'hl-card-sub', style: { marginTop: 12 } },
+      '切到别的页面不会中断；出结果后会自动存进「任务 → 短线」。'),
   )
 }
 
@@ -2164,6 +2364,11 @@ function Workbench() {
   var shortCodeState = useState('')
   var shortCode = shortCodeState[0]
   var setShortCode = shortCodeState[1]
+  // 名字单独记一份：分析中时结果还没回来，chip 上照样要能显示「600519 贵州茅台」，
+  // 而不是一个光秃秃的代码。
+  var shortNameState = useState('')
+  var shortName = shortNameState[0]
+  var setShortName = shortNameState[1]
   var shortDataState = useState(null)
   var shortData = shortDataState[0]
   var setShortData = shortDataState[1]
@@ -2271,15 +2476,43 @@ function Workbench() {
    * withAi === false 时只跑规则（秒出），AI 解读那十几秒可以跳过。
    * 默认带 AI：用户要的就是"给个判断"，规则卡只是依据。
    */
-  function loadShort(code, withAi) {
+  function loadShort(code, withAi, name) {
     if (!code) return
     setShortErr('')
     setShortBusy(true)
     setShortCode(code)
+    if (name) setShortName(name)
+    // 先把上一张卡收起来：否则重新分析时旧结果还占着位置，看不出「正在跑」。
+    setShortData(null)
     var query = '/short?code=' + encodeURIComponent(code) + (withAi === false ? '&ai=0' : '')
     api(query)
-      .then(function (value) { setShortBusy(false); setShortData(value) })
+      .then(function (value) {
+        setShortBusy(false)
+        setShortData(value)
+        // 带 AI 的才算一份成果，服务端会落一条短线记录；列表跟着刷新一下。
+        if (value && value.runId) loadRuns(true)
+      })
       .catch(function (err) { setShortBusy(false); setShortErr(err && err.message ? err.message : String(err)) })
+  }
+
+  /** 从任务里点开一条短线记录：直接读当时存下的报告，不重新取数、不再问模型。 */
+  function openShortRun(id) {
+    setShortErr('')
+    api('/run?id=' + encodeURIComponent(id))
+      .then(function (record) {
+        var report = record && record.short ? record.short : null
+        if (report === null) throw new Error('这条记录里没有短线报告')
+        setTab('short')
+        setShortBusy(false)
+        setShortCode(record.code || (record.codes || [])[0] || '')
+        setShortName(record.name || (record.names || [])[0] || '')
+        setShortData(Object.assign({}, report, {
+          ai: record.ai || null,
+          runId: record.id,
+          savedAt: record.createdAt,
+        }))
+      })
+      .catch(function (err) { setError(err && err.message ? err.message : String(err)) })
   }
 
   function start() {
@@ -2308,6 +2541,13 @@ function Workbench() {
    * 直接落到成果页——列表只是索引，报告才是内容。
    */
   function openRun(id) {
+    // 短线与圆桌的成果形态不同：短线有独立视图（随身带着那份报告），
+    // 圆桌报告在「论股」页，所以一个切到短线页、一个切到论股页。
+    var picked = (runs || []).filter(function (item) { return item.id === id })[0]
+    if (picked && runKind(picked) === 'short') {
+      openShortRun(id)
+      return
+    }
     setTab('debate')
     setFocus({ id: id, at: Date.now() })
     api('/run?id=' + encodeURIComponent(id))
@@ -2473,8 +2713,11 @@ function Workbench() {
             busy: shortBusy,
             error: shortErr,
             code: shortCode,
-            onPick: function (hit) { loadShort(hit.code) },
-            onRefresh: function (withAi) { loadShort(shortCode, withAi !== false) },
+            name: shortName,
+            onPick: function (hit) { loadShort(hit.code, true, hit.name) },
+            onRefresh: function (withAi) { loadShort(shortCode, withAi !== false, shortName) },
+            onClear: function () { setShortCode(''); setShortName(''); setShortData(null); setShortErr('') },
+            onOpenTasks: function () { setTab('tasks') },
           })
         : null,
 

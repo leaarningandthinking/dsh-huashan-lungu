@@ -162,6 +162,27 @@ await check('短线诊股按规则分层，缺量能不猜', async () => {
   assert.ok(report.warnings.some(item => item.includes('量能')), '量能缺失未进 warnings')
 })
 
+await check('任务列表分得清圆桌与短线，名称缺失用行情回填', async () => {
+  const store = new host.Store()
+  // 旧记录：names 里存的其实是代码（建任务时还没取到行情），真名只在 stocks 里
+  await store.writeRun('hs-test-old', {
+    id: 'hs-test-old', status: 'done', mode: 'single', codes: ['000786'], names: ['000786'],
+    stocks: [{ code: '000786', name: '北新建材' }], summary: '结论', createdAt: '2026-11-30T08:42:00.000Z',
+  })
+  await store.writeRun('st-test-new', {
+    id: 'st-test-new', kind: 'short', status: 'done', mode: 'short', codes: ['600519'], names: ['贵州茅台'],
+    summary: '偏多', createdAt: '2026-12-01T00:00:00.000Z',
+  })
+  const list = await store.listRuns(10)
+  const round = list.find(item => item.id === 'hs-test-old')
+  const short = list.find(item => item.id === 'st-test-new')
+  assert.equal(round.kind, 'roundtable', '圆桌记录应归为 roundtable')
+  assert.equal(round.names[0], '北新建材', '名称应从 stocks 回填')
+  assert.equal(short.kind, 'short', '短线记录应归为 short')
+  // 回填不到真名就留空：前端只显示代码，别把代码当名字显示两遍
+  assert.equal(host.displayNames({ codes: ['000786'], names: ['000786'] })[0], '')
+})
+
 const quoteRoute = routes.find(item => item.path.endsWith('/quote'))
 await check('东财直连能取到 600519 的行情与财务', async () => {
   const response = await quoteRoute.fetch(new Request('http://localhost/api/dsh-huashan-lungu/quote?code=600519'))
@@ -324,7 +345,9 @@ await check('客户端产物能被加载器展开，并注册两个槽位', asyn
 
 /* ── 汇总 ───────────────────────────────────────────────────────────────── */
 
-await rm(home, { recursive: true, force: true })
+// 清理失败不算测试失败：最后几个用例的论股任务还在后台落盘，
+// 清理和写入撞上会报 ENOTEMPTY，那是清理自己的时序问题，不是被测代码的问题。
+await rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 60 }).catch(() => {})
 
 const failed = results.filter(item => !item.ok)
 for (const item of results) {

@@ -28,6 +28,7 @@ export const inject = ['tools']
 export type { Config }
 // 供测试直接验证纯规则计算，不必起服务
 export { buildShortReport } from './short.ts'
+export { Store, displayNames, kindOf } from './store.ts'
 
 const TAG = '[huashan-lungu]'
 

@@ -222,6 +222,14 @@ export class Pipeline {
         : null,
     }))
     run.stocks = slim
+    // 用户只输入代码时，start() 那一刻的 names 就是代码本身。行情回来了才拿到真名，
+    // 这里回填一次，否则任务列表里同一批任务会一半显示名字、一半显示代码。
+    // 拿不到真名仍留代码：下游（报告标题、告警行）要一个非空名字，列表那边再判重。
+    run.names = run.codes.map((code) => {
+      const found = stocks.find(item => item.code === code)
+      const name = String(found?.name ?? '').trim()
+      return name !== '' && name !== code ? name : code
+    })
     run.sources = [...new Set(stocks.flatMap(item => Object.values(item.sources)))]
     run.warnings.push(...stocks.flatMap(item => item.warnings.map(w => `${item.name || item.code}：${w}`)))
 

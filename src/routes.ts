@@ -352,6 +352,55 @@ async function shortAiOf(
   return value
 }
 
+/**
+ * 短线结论压成一句，给任务列表用。
+ *
+ * 优先取模型那段「结论：」——它是最像人话的一句；模型没跑起来就退回规则口径
+ * （趋势 + 位置），至少让用户知道这张卡是「多头排列 / 接近上沿」而不是空着一行。
+ */
+function shortSummary(report: ReturnType<typeof buildShortReport>, ai: ShortAiResult): string {
+  const matched = String(ai.text ?? '').match(/结论[:：]\s*([^\n]+)/)
+  if (matched && matched[1].trim() !== '') return matched[1].trim().slice(0, 180)
+  return `规则结论：趋势${report.trend.label} · 位置${report.stage.label}`
+}
+
+/**
+ * 短线成果落盘。
+ *
+ * 短线原来只活在内存里：切走 tab 就没了，关掉面板更没影。用户跑完想问「昨天那只怎么看」，
+ * 只能重算一遍（还未必同一套日线）。既然圆桌能存，短线更应该存——它便宜。
+ * 存整份 report + ai，回看时不再取数、不再问模型，点开就是当时那张卡。
+ */
+async function recordShortRun(
+  runtime: Runtime,
+  report: ReturnType<typeof buildShortReport>,
+  ai: ShortAiResult,
+): Promise<string> {
+  const now = new Date().toISOString()
+  const stamp = now.replace(/[-:TZ.]/g, '').slice(0, 14)
+  const id = `st-${stamp}-${Math.random().toString(36).slice(2, 8)}`
+  const name = report.name && report.name !== report.code ? report.name : ''
+  await runtime.store.writeRun(id, {
+    id,
+    kind: 'short',
+    status: 'done',
+    mode: 'short',
+    modeLabel: '短线诊股',
+    codes: [report.code],
+    // 名称未知就留空：列表只显示代码，不把代码当名字显示两遍。
+    names: [name],
+    code: report.code,
+    name,
+    createdAt: now,
+    updatedAt: now,
+    summary: shortSummary(report, ai),
+    short: report,
+    ai,
+    sources: report.sources,
+  })
+  return id
+}
+
 function buildRoutes(runtime: Runtime): FetchRoute[] {
   // 同一 path 的多个方法在这里就合并掉：宿主只允许一条路由占一个路径，
   // 分成两条会在注册第二条时抛错，进而把整块接口一起带下去。
@@ -432,7 +481,9 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
       requestBody: 'buffered',
       fetch: async () => {
         try {
-          return ok(await runtime.store.listRuns(40))
+          // 短线一天能跑很多次，条数给宽一点，否则圆桌会被挤出去；
+          // 短线文件小（几 KB），多读几十份的代价可以忽略。
+          return ok(await runtime.store.listRuns(60))
         } catch (error) {
           return fail(error)
         }
@@ -482,8 +533,11 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
           const data = await runtime.registry.collect(code, { days: 320, newsLimit: 0, skip: ['finance', 'news', 'sentiment'] })
           const report = buildShortReport(data)
           const context = buildShortContext(data, report)
-          const ai = await shortAiOf(runtime, subjectOf(data), report, context, query(request, 'ai') !== '0')
-          return ok({ ...report, ai })
+          const withAi = query(request, 'ai') !== '0'
+          const ai = await shortAiOf(runtime, subjectOf(data), report, context, withAi)
+          // 「只看规则」是临时瞄一眼，不落盘；带 AI 的才算一份成果，进任务列表。
+          const runId = withAi ? await recordShortRun(runtime, report, ai) : null
+          return ok({ ...report, ai, runId })
         } catch (error) {
           return fail(error)
         }

@@ -534,12 +534,14 @@ var Store = class {
       if (!run) continue;
       out.push({
         id: run.id,
+        kind: kindOf(run),
         status: run.status,
         mode: run.mode,
+        modeLabel: run.modeLabel,
         createdAt: run.createdAt,
         updatedAt: run.updatedAt,
         codes: run.codes,
-        names: run.names,
+        names: displayNames(run),
         masters: run.masters,
         summary: run.summary,
         stage: run.stage
@@ -548,6 +550,22 @@ var Store = class {
     return out;
   }
 };
+function kindOf(run) {
+  if (run.kind === "short" || run.kind === "roundtable") return run.kind;
+  return run.mode === "short" ? "short" : "roundtable";
+}
+function displayNames(run) {
+  const codes = Array.isArray(run.codes) ? run.codes : [];
+  const names = Array.isArray(run.names) ? run.names : [];
+  const stocks = Array.isArray(run.stocks) ? run.stocks : [];
+  return codes.map((code, index) => {
+    const raw = String(names[index] ?? "").trim();
+    if (raw !== "" && raw !== code) return raw;
+    const fromStock = String(stocks[index]?.name ?? "").trim();
+    if (fromStock !== "" && fromStock !== code) return fromStock;
+    return "";
+  });
+}
 
 // src/prompts/masters.ts
 var SCHOOL_LABEL = {
@@ -1727,6 +1745,36 @@ async function shortAiOf(runtime, subject, report, context, enabled) {
   if (value.ok) shortAiCache.set(key, { at: Date.now(), value });
   return value;
 }
+function shortSummary(report, ai) {
+  const matched = String(ai.text ?? "").match(/结论[:：]\s*([^\n]+)/);
+  if (matched && matched[1].trim() !== "") return matched[1].trim().slice(0, 180);
+  return `\u89C4\u5219\u7ED3\u8BBA\uFF1A\u8D8B\u52BF${report.trend.label} \xB7 \u4F4D\u7F6E${report.stage.label}`;
+}
+async function recordShortRun(runtime, report, ai) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const stamp = now.replace(/[-:TZ.]/g, "").slice(0, 14);
+  const id = `st-${stamp}-${Math.random().toString(36).slice(2, 8)}`;
+  const name2 = report.name && report.name !== report.code ? report.name : "";
+  await runtime.store.writeRun(id, {
+    id,
+    kind: "short",
+    status: "done",
+    mode: "short",
+    modeLabel: "\u77ED\u7EBF\u8BCA\u80A1",
+    codes: [report.code],
+    // 名称未知就留空：列表只显示代码，不把代码当名字显示两遍。
+    names: [name2],
+    code: report.code,
+    name: name2,
+    createdAt: now,
+    updatedAt: now,
+    summary: shortSummary(report, ai),
+    short: report,
+    ai,
+    sources: report.sources
+  });
+  return id;
+}
 function buildRoutes(runtime) {
   return collapseRoutes([
     {
@@ -1802,7 +1850,7 @@ function buildRoutes(runtime) {
       requestBody: "buffered",
       fetch: async () => {
         try {
-          return ok(await runtime.store.listRuns(40));
+          return ok(await runtime.store.listRuns(60));
         } catch (error) {
           return fail(error);
         }
@@ -1850,8 +1898,10 @@ function buildRoutes(runtime) {
           const data = await runtime.registry.collect(code, { days: 320, newsLimit: 0, skip: ["finance", "news", "sentiment"] });
           const report = buildShortReport(data);
           const context = buildShortContext(data, report);
-          const ai = await shortAiOf(runtime, subjectOf(data), report, context, query(request2, "ai") !== "0");
-          return ok({ ...report, ai });
+          const withAi = query(request2, "ai") !== "0";
+          const ai = await shortAiOf(runtime, subjectOf(data), report, context, withAi);
+          const runId = withAi ? await recordShortRun(runtime, report, ai) : null;
+          return ok({ ...report, ai, runId });
         } catch (error) {
           return fail(error);
         }
@@ -4242,6 +4292,11 @@ var Pipeline = class {
       } : null
     }));
     run.stocks = slim;
+    run.names = run.codes.map((code) => {
+      const found = stocks.find((item) => item.code === code);
+      const name2 = String(found?.name ?? "").trim();
+      return name2 !== "" && name2 !== code ? name2 : code;
+    });
     run.sources = [...new Set(stocks.flatMap((item) => Object.values(item.sources)))];
     run.warnings.push(...stocks.flatMap((item) => item.warnings.map((w) => `${item.name || item.code}\uFF1A${w}`)));
     const usable = stocks.filter((item) => item.quote !== null || item.finance.length > 0 || item.technical !== null);
@@ -5021,10 +5076,13 @@ async function apply(ctx, config = {}) {
 }
 var index_default = { name, inject, apply };
 export {
+  Store,
   apply,
   buildShortReport,
   index_default as default,
+  displayNames,
   inject,
+  kindOf,
   name
 };
 //# sourceMappingURL=index.js.map

@@ -129,12 +129,14 @@ export class Store {
       if (!run) continue
       out.push({
         id: run.id,
+        kind: kindOf(run),
         status: run.status,
         mode: run.mode,
+        modeLabel: run.modeLabel,
         createdAt: run.createdAt,
         updatedAt: run.updatedAt,
         codes: run.codes,
-        names: run.names,
+        names: displayNames(run),
         masters: run.masters,
         summary: run.summary,
         stage: run.stage,
@@ -142,6 +144,38 @@ export class Store {
     }
     return out
   }
+}
+
+/**
+ * 任务分类。
+ *
+ * 短线与圆桌是两种产物：短线几分钟出结果、可以一天跑十次；圆桌要跑四位分析师加圆桌，
+ * 一单就是几分钟到十几分钟。混在一张列表里，短线会把圆桌挤得看不见。
+ */
+export function kindOf(run: Record<string, unknown>): 'short' | 'roundtable' {
+  if (run.kind === 'short' || run.kind === 'roundtable') return run.kind
+  return run.mode === 'short' ? 'short' : 'roundtable'
+}
+
+/**
+ * 名称补齐。
+ *
+ * 用户只输入代码时，任务建立那一刻 name 就是代码本身（本地没有名称库，不联网猜），
+ * 要等取回行情才知道叫什么。于是列表里会出现一半「北新建材」一半「000786」的样子。
+ * 这里按 stocks[].name 回填；回填不到就留空，交给前端只显示代码——宁可不显示，
+ * 也不拿代码当名字重复两遍。
+ */
+export function displayNames(run: Record<string, unknown>): string[] {
+  const codes = Array.isArray(run.codes) ? (run.codes as string[]) : []
+  const names = Array.isArray(run.names) ? (run.names as string[]) : []
+  const stocks = Array.isArray(run.stocks) ? (run.stocks as Array<Record<string, unknown>>) : []
+  return codes.map((code, index) => {
+    const raw = String(names[index] ?? '').trim()
+    if (raw !== '' && raw !== code) return raw
+    const fromStock = String(stocks[index]?.name ?? '').trim()
+    if (fromStock !== '' && fromStock !== code) return fromStock
+    return ''
+  })
 }
 
 /** 进程内的带 TTL 缓存。行情类数据盘中会变，缓存只为省重复请求，不追求新鲜。 */
