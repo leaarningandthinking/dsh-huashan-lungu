@@ -35,6 +35,14 @@ dsh plugin --profile <profile> add github:leaarningandthinking/dsh-huashan-lungu
 dsh plugin --profile <profile> add /path/to/项目目录
 ```
 
+**三、从 npm 装**（最省事，不用 clone）：
+
+```bash
+dsh plugin --profile <profile> add dsh-huashan-lungu@0.1.0
+```
+
+包名 `dsh-huashan-lungu`，包里已带 `dist` 产物与 `assets/masters.md`，装完即用，不需要在本机跑构建。建议**带上版本号**：新包首发时 registry 里会留一个 `0.0.0-stage` 的空占位，不带版本号一旦命中本地缓存，可能装到那个空壳。
+
 注意 `<profile>` 不能填 `desktop`：日常用的那个 profile 由客户端自己独占管理，命令行会被明确拒绝。装它只有第一条路。
 
 装完重启客户端。
