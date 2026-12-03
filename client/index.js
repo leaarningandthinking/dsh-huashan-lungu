@@ -268,14 +268,9 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
   background:rgba(80,110,140,.12);color:var(--hl-run-fg);border:1px solid var(--hl-run-line)}
 .hl-lead-tag.warn{background:var(--hl-warn-bg);color:var(--hl-warn-fg);border-color:var(--hl-warn-line)}
 .hl-lead-text{font-size:13px;line-height:1.65;font-weight:500}
-.hl-lead-toggle{margin-top:6px;padding:0;border:0;background:none;cursor:pointer;
-  font-size:11.5px;color:var(--hl-run-fg);font-family:inherit}
-.hl-lead-toggle:hover{text-decoration:underline}
-.hl-lead-why{margin-top:6px;font-size:12.5px;line-height:1.7;
+.hl-lead-why{margin:6px 0 0;font-size:12.5px;line-height:1.7;
   color:var(--dsw-alias-label-secondary,#5A6672)}
-.hl-lead-why p{margin:0 0 4px}
-.hl-lead-why p:last-child{margin-bottom:0}
-.hl-lead-wrong{color:var(--hl-warn-fg)}
+.hl-lead-wrong{margin-top:4px;color:var(--hl-warn-fg)}
 .hl-levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:6px;margin-top:8px}
 .hl-level{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;min-width:0;
   background:var(--hl-inset);border-left:3px solid var(--hl-track);font-size:12px;white-space:nowrap}
@@ -1527,17 +1522,16 @@ function aiSectionText(rawText, name) {
  * 结论条。
  *
  * 为什么要有：规则卡四行 badge 是并列的，互相打架时（位置显示绿、趋势显示红）用户不知道该信谁。
- * 把裁决过的那一句提到价格下面，让「现在该按什么假设看」在第一屏就能读到；
- * 「为什么」默认收起——想看推理的人点开，不想看的人不必滚过三段解释。
+ * 把裁决过的那一句提到价格下面，让「现在该按什么假设看」在第一屏就能读到。
+ *
+ * 默认全展开、不做收起：这段一共两三行，收起后省下的高度还不如多出的那次点击。
+ * 用户来这里就是为了知道「为什么」，藏起来等于让它退化成第二张规则卡。
  */
 function AiLead(props) {
   var ai = props.ai || {}
   var isAi = ai.source === 'ai'
   var conclusion = aiSectionText(ai.text, '结论')
   if (conclusion === '') return null
-  var opened = useState(false)
-  var open = opened[0]
-  var setOpen = opened[1]
   var why = aiSectionText(ai.text, '为什么不按另一条看')
   var wrong = aiSectionText(ai.text, '什么情况算我错')
   return h('div', { className: 'hl-lead' },
@@ -1545,20 +1539,8 @@ function AiLead(props) {
       h('span', { className: 'hl-lead-tag' + (isAi ? '' : ' warn') }, isAi ? 'AI 结论' : '规则结论'),
       h('span', { className: 'hl-lead-text' }, conclusion),
     ),
-    (why || wrong)
-      ? h('div', null,
-          h('button', {
-            className: 'hl-lead-toggle',
-            onClick: function () { setOpen(!open) },
-          }, open ? '收起' : '为什么这样判断 →'),
-          open
-            ? h('div', { className: 'hl-lead-why' },
-                why ? h('p', null, why) : null,
-                wrong ? h('p', { className: 'hl-lead-wrong' }, '失效条件：' + wrong) : null,
-              )
-            : null,
-        )
-      : null,
+    why ? h('p', { className: 'hl-lead-why' }, why) : null,
+    wrong ? h('p', { className: 'hl-lead-why hl-lead-wrong' }, '失效条件：' + wrong) : null,
   )
 }
 

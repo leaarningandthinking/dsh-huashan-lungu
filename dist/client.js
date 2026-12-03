@@ -273,14 +273,9 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
   background:rgba(80,110,140,.12);color:var(--hl-run-fg);border:1px solid var(--hl-run-line)}
 .hl-lead-tag.warn{background:var(--hl-warn-bg);color:var(--hl-warn-fg);border-color:var(--hl-warn-line)}
 .hl-lead-text{font-size:13px;line-height:1.65;font-weight:500}
-.hl-lead-toggle{margin-top:6px;padding:0;border:0;background:none;cursor:pointer;
-  font-size:11.5px;color:var(--hl-run-fg);font-family:inherit}
-.hl-lead-toggle:hover{text-decoration:underline}
-.hl-lead-why{margin-top:6px;font-size:12.5px;line-height:1.7;
+.hl-lead-why{margin:6px 0 0;font-size:12.5px;line-height:1.7;
   color:var(--dsw-alias-label-secondary,#5A6672)}
-.hl-lead-why p{margin:0 0 4px}
-.hl-lead-why p:last-child{margin-bottom:0}
-.hl-lead-wrong{color:var(--hl-warn-fg)}
+.hl-lead-wrong{margin-top:4px;color:var(--hl-warn-fg)}
 .hl-levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:6px;margin-top:8px}
 .hl-level{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;min-width:0;
   background:var(--hl-inset);border-left:3px solid var(--hl-track);font-size:12px;white-space:nowrap}
@@ -1485,9 +1480,6 @@ function AiLead(props) {
   var isAi = ai.source === "ai";
   var conclusion = aiSectionText(ai.text, "\u7ED3\u8BBA");
   if (conclusion === "") return null;
-  var opened = useState(false);
-  var open = opened[0];
-  var setOpen = opened[1];
   var why = aiSectionText(ai.text, "\u4E3A\u4EC0\u4E48\u4E0D\u6309\u53E6\u4E00\u6761\u770B");
   var wrong = aiSectionText(ai.text, "\u4EC0\u4E48\u60C5\u51B5\u7B97\u6211\u9519");
   return h(
@@ -1499,22 +1491,8 @@ function AiLead(props) {
       h("span", { className: "hl-lead-tag" + (isAi ? "" : " warn") }, isAi ? "AI \u7ED3\u8BBA" : "\u89C4\u5219\u7ED3\u8BBA"),
       h("span", { className: "hl-lead-text" }, conclusion)
     ),
-    why || wrong ? h(
-      "div",
-      null,
-      h("button", {
-        className: "hl-lead-toggle",
-        onClick: function() {
-          setOpen(!open);
-        }
-      }, open ? "\u6536\u8D77" : "\u4E3A\u4EC0\u4E48\u8FD9\u6837\u5224\u65AD \u2192"),
-      open ? h(
-        "div",
-        { className: "hl-lead-why" },
-        why ? h("p", null, why) : null,
-        wrong ? h("p", { className: "hl-lead-wrong" }, "\u5931\u6548\u6761\u4EF6\uFF1A" + wrong) : null
-      ) : null
-    ) : null
+    why ? h("p", { className: "hl-lead-why" }, why) : null,
+    wrong ? h("p", { className: "hl-lead-why hl-lead-wrong" }, "\u5931\u6548\u6761\u4EF6\uFF1A" + wrong) : null
   );
 }
 var TONE_CLASS = { good: "ok", warn: "warn", neutral: "" };
