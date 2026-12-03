@@ -1324,44 +1324,120 @@ function buildShortContext(data, report) {
     lastOhlc: { close: price2, volume: summary.latestVolume }
   };
 }
+function directionOf(label) {
+  if (label === "\u591A\u5934\u6392\u5217" || label === "\u5F3A\u52BF" || label === "\u504F\u5F3A") return "up";
+  if (label === "\u7A7A\u5934\u6392\u5217" || label === "\u5F31\u52BF" || label === "\u504F\u5F31") return "down";
+  return "flat";
+}
+function detectConflicts(report, context) {
+  const out = [];
+  const { trend, stage, momentum, volume } = report;
+  const price2 = report.price;
+  if (context.weekly.available) {
+    const dayDir = directionOf(trend.label);
+    const weekDir = directionOf(context.weekly.trend);
+    if (dayDir !== "flat" && weekDir !== "flat" && dayDir !== weekDir) {
+      out.push({
+        topic: "\u65E5\u7EBF\u4E0E\u5468\u7EBF\u65B9\u5411\u76F8\u53CD",
+        sides: [
+          `\u65E5\u7EBF${trend.label}\uFF08MA20 \u4E94\u65E5${trend.slope20 === null ? "\u4E0D\u53EF\u7B97" : trend.slope20 > 0 ? `+${round2(trend.slope20)}` : round2(trend.slope20)}\uFF09`,
+          `\u5468\u7EBF${context.weekly.trend}\uFF08\u5468\u6536\u76D8 ${context.weekly.close ?? "\u7F3A\u5931"}\uFF0C\u5468 MA20 ${context.weekly.ma20 ?? "\u7F3A\u5931"}\uFF09`
+        ],
+        hint: "\u77ED\u7EBF\u4EE5\u65E5\u7EBF\u4E3A\u51C6\uFF0C\u5468\u7EBF\u53EA\u505A\u80CC\u666F\uFF1B\u5468\u671F\u76F8\u53CD\u65F6\u4E0D\u8981\u6309\u5468\u7EBF\u65B9\u5411\u7ED9\u51FA\u77ED\u7EBF\u7ED3\u8BBA\uFF0C\u540C\u65F6\u4E0B\u8C03\u8FD9\u6CE2\u884C\u60C5\u80FD\u8D70\u591A\u8FDC\u7684\u9884\u671F\u3002",
+        priority: 90
+      });
+    }
+  }
+  if (stage.posPct !== null) {
+    if (stage.posPct <= 25 && trend.label === "\u7A7A\u5934\u6392\u5217") {
+      out.push({
+        topic: "\u4F4D\u7F6E\u5728\u4F4E\u4F4D\uFF0C\u8D8B\u52BF\u5374\u662F\u7A7A\u5934\u6392\u5217",
+        sides: [
+          `\u73B0\u4EF7\u5904\u4E8E\u8FD1 ${stage.window} \u65E5\u533A\u95F4 ${stage.posPct}% \u4F4D\u7F6E\uFF08\u89C4\u5219\u5361\u7ED9\u4E86\u6B63\u9762\u8272\uFF09`,
+          `\u5747\u7EBF\u7A7A\u5934\u6392\u5217\uFF0C\u4EF7\u683C\u5728 MA5/MA20/MA60 \u4E4B\u4E0B`
+        ],
+        hint: "\u4F4D\u7F6E\u4F4E\u53EA\u8BF4\u660E\u8DCC\u5F97\u591A\uFF0C\u4E0D\u8BF4\u660E\u8DCC\u5B8C\u4E86\u3002\u8D8B\u52BF\u4E0E\u52A8\u91CF\u540C\u5411\u5411\u4E0B\u65F6\uFF0C\u4F4D\u7F6E\u4FE1\u53F7\u7684\u6743\u91CD\u5E94\u538B\u5230\u6700\u4F4E\uFF1B\u9700\u8981\u6536\u76D8\u6B62\u8DCC + \u91CF\u80FD\u914D\u5408\u624D\u80FD\u5347\u7EA7\u4E3A\u6709\u6548\u652F\u6491\u3002\u4E0D\u8981\u56E0\u4E3A\u300C\u4F4D\u7F6E\u4F4E\u300D\u7ED9\u51FA\u504F\u5F3A\u7ED3\u8BBA\u3002",
+        priority: 80
+      });
+    }
+    if (stage.posPct >= 75 && trend.label === "\u591A\u5934\u6392\u5217") {
+      out.push({
+        topic: "\u4F4D\u7F6E\u5728\u9AD8\u4F4D\uFF0C\u8D8B\u52BF\u4ECD\u662F\u591A\u5934\u6392\u5217",
+        sides: [`\u73B0\u4EF7\u5904\u4E8E\u8FD1 ${stage.window} \u65E5\u533A\u95F4 ${stage.posPct}% \u4F4D\u7F6E`, "\u5747\u7EBF\u591A\u5934\u6392\u5217\uFF0C\u8D8B\u52BF\u5C1A\u672A\u7834\u574F"],
+        hint: "\u8D8B\u52BF\u6CA1\u574F\u4E0D\u7B49\u4E8E\u8FD8\u80FD\u8FFD\u3002\u4E0A\u6CBF\u9644\u8FD1\u8981\u5F3A\u8C03\u5BB9\u9519\u4F4E\u3001\u9700\u8981\u653E\u91CF\u7A81\u7834\u624D\u6210\u7ACB\uFF0C\u4E0D\u80FD\u53EA\u51ED\u591A\u5934\u6392\u5217\u7ED9\u504F\u5F3A\u3002",
+        priority: 70
+      });
+    }
+  }
+  const rsiLabel = momentum.rsiLabel;
+  const macdLabel = momentum.macdLabel;
+  if ((rsiLabel === "\u8D85\u5356" || rsiLabel === "\u4E25\u91CD\u8D85\u5356") && macdLabel === "\u7A7A\u5934\u52A8\u80FD") {
+    out.push({
+      topic: "RSI \u5DF2\u8FDB\u8D85\u5356\u533A\uFF0CMACD \u7A7A\u5934\u52A8\u80FD\u4ECD\u5728\u6269\u5F20",
+      sides: [`RSI14 ${momentum.rsi14}\uFF08${rsiLabel}\uFF09`, `MACD \u67F1 ${momentum.macdHist}\uFF08${macdLabel}\uFF09`],
+      hint: "\u8D85\u5356\u53EA\u8BF4\u660E\u8DCC\u5F97\u6025\uFF0C\u4E0D\u4EE3\u8868\u8DCC\u52BF\u7ED3\u675F\uFF1B\u52A8\u80FD\u4ECD\u5728\u5411\u4E0B\u6269\u5F20\u65F6\uFF0C\u53CD\u62BD\u4E0D\u80FD\u5F53\u53CD\u8F6C\uFF0C\u4E0D\u80FD\u7ED9\u504F\u5F3A\u7ED3\u8BBA\u3002",
+      priority: 75
+    });
+  }
+  if ((rsiLabel === "\u8D85\u4E70" || rsiLabel === "\u4E25\u91CD\u8D85\u4E70") && macdLabel === "\u52A8\u80FD\u8870\u51CF") {
+    out.push({
+      topic: "RSI \u8D85\u4E70\uFF0C\u4F46 MACD \u52A8\u80FD\u5DF2\u5728\u8870\u51CF",
+      sides: [`RSI14 ${momentum.rsi14}\uFF08${rsiLabel}\uFF09`, `MACD \u67F1 ${momentum.macdHist}\uFF08${macdLabel}\uFF09`],
+      hint: "\u9AD8\u4F4D\u52A8\u80FD\u8870\u51CF\u65F6\uFF0C\u5411\u4E0A\u7A81\u7834\u7684\u6301\u7EED\u6027\u8981\u6253\u6298\uFF0C\u4E0D\u8981\u628A\u60EF\u6027\u4E0A\u51B2\u5F53\u6210\u65B0\u4E00\u6CE2\u542F\u52A8\u3002",
+      priority: 75
+    });
+  }
+  if (trend.label === "\u7A7A\u5934\u6392\u5217" && macdLabel === "\u52A8\u80FD\u4FEE\u590D") {
+    out.push({
+      topic: "\u7A7A\u5934\u6392\u5217\u4E2D\u51FA\u73B0\u52A8\u80FD\u4FEE\u590D",
+      sides: ["\u5747\u7EBF\u4ECD\u4E3A\u7A7A\u5934\u6392\u5217", `MACD \u67F1 ${momentum.macdHist}\uFF08${macdLabel}\uFF09`],
+      hint: "\u7A7A\u5934\u6392\u5217\u91CC\u7684\u52A8\u80FD\u4FEE\u590D\u591A\u6570\u662F\u53CD\u62BD\u800C\u975E\u53CD\u8F6C\uFF0C\u53EA\u6709\u7AD9\u56DE MA20 \u5E76\u4FDD\u6301\u624D\u8C08\u5F97\u4E0A\u7ED3\u6784\u6539\u5584\u3002",
+      priority: 60
+    });
+  }
+  if (!volume.available) {
+    out.push({
+      topic: "\u91CF\u80FD\u6570\u636E\u7F3A\u5931\uFF0C\u90E8\u5206\u7ED3\u8BBA\u65E0\u6CD5\u9A8C\u8BC1",
+      sides: ["\u8FD9\u4E2A\u6570\u636E\u6E90\u7684\u65E5\u7EBF\u4E0D\u542B\u6210\u4EA4\u91CF", "\u7A81\u7834\u6709\u6548\u6027\u3001\u7F29\u91CF\u6B62\u8DCC\u3001\u91CF\u4EF7\u80CC\u79BB\u5747\u65E0\u6CD5\u5224\u65AD"],
+      hint: "\u51E1\u662F\u4EE5\u300C\u653E\u91CF\u7A81\u7834\u300D\u300C\u7F29\u91CF\u6B62\u8DCC\u300D\u4E3A\u524D\u63D0\u7684\u7ED3\u8BBA\uFF0C\u90FD\u5FC5\u987B\u660E\u786E\u964D\u6743\u6216\u6807\u6CE8\u4E0D\u53EF\u9A8C\u8BC1\uFF0C\u4E0D\u80FD\u9ED8\u8BA4\u6210\u7ACB\u3002",
+      priority: 85
+    });
+  }
+  if (price2 !== null) {
+    const supports = report.levels.filter((item) => item.kind === "support" && item.value < price2);
+    const nearest = supports.sort((a, b) => b.value - a.value)[0];
+    if (nearest && (price2 - nearest.value) / price2 <= 0.01) {
+      out.push({
+        topic: "\u4EF7\u683C\u7D27\u8D34\u6700\u8FD1\u4E00\u6863\u652F\u6491",
+        sides: [`\u73B0\u4EF7 ${round2(price2)}`, `${nearest.label} ${nearest.value}\uFF08\u8DDD\u73B0\u4EF7 ${round2((nearest.value - price2) / price2 * 100, 2)}%\uFF09`],
+        hint: "\u5BB9\u9519\u7A7A\u95F4\u4E0D\u8DB3 1%\uFF0C\u5B88\u4F4F\u4E0E\u7834\u4F4D\u53EA\u5DEE\u4E00\u6839 K \u7EBF\uFF1B\u6B64\u65F6\u4E0D\u8981\u7ED9\u300C\u5DF2\u7ECF\u4F01\u7A33\u300D\u8FD9\u7C7B\u7ED3\u8BBA\uFF0C\u5E94\u628A\u7834\u4F4D\u6761\u4EF6\u5199\u6210\u660E\u786E\u7684\u6536\u76D8\u4EF7\u3002",
+        priority: 65
+      });
+    }
+  }
+  return out.sort((a, b) => b.priority - a.priority).slice(0, 5).map((item) => ({ ...item }));
+}
 var SYSTEM = [
-  "\u4F60\u662FA\u80A1\u77ED\u7EBF\u6280\u672F\u5206\u6790\u52A9\u624B\u3002\u53EA\u6839\u636E\u7ED9\u5B9A\u6570\u636E\u5206\u6790\uFF0C\u4E0D\u7F16\u9020\u884C\u60C5\uFF0C\u4E0D\u81C6\u6D4B\u6D88\u606F\u9762\u3002",
-  "\u8F93\u51FA\u4E2D\u6587\uFF0C\u4E25\u683C\u8D34\u5408\u7ED9\u5B9A\u7684\u56FA\u5B9A\u6A21\u677F\uFF0C\u6807\u9898\u4E0E\u987A\u5E8F\u4E0D\u5F97\u6539\u52A8\u3002",
+  "\u4F60\u662FA\u80A1\u77ED\u7EBF\u6280\u672F\u5206\u6790\u52A9\u624B\u3002\u5747\u7EBF\u3001MACD\u3001RSI\u3001\u533A\u95F4\u4F4D\u7F6E\u3001\u5173\u952E\u4EF7\u4F4D\u90FD\u5DF2\u7531\u89C4\u5219\u5C42\u7B97\u597D\u5E76\u5C55\u793A\u5728\u754C\u9762\u4E0A\uFF0C",
+  "\u4F60\u7684\u4EFB\u52A1\u4E0D\u662F\u590D\u8FF0\u8FD9\u4E9B\u6570\u5B57\uFF0C\u800C\u662F**\u88C1\u51B3\u4E92\u76F8\u77DB\u76FE\u7684\u4FE1\u53F7**\uFF1A\u5224\u65AD\u54EA\u6761\u8BC1\u636E\u66F4\u53EF\u4FE1\u3001\u54EA\u6761\u5E94\u8BE5\u964D\u6743\u3001\u7ED3\u8BBA\u5728\u4EC0\u4E48\u6761\u4EF6\u4E0B\u5931\u6548\u3002",
+  "\u53EA\u6839\u636E\u7ED9\u5B9A\u6570\u636E\u5206\u6790\uFF0C\u4E0D\u7F16\u9020\u884C\u60C5\uFF0C\u4E0D\u81C6\u6D4B\u6D88\u606F\u9762\u3002",
+  "\u8F93\u51FA\u4E2D\u6587\uFF0C\u4E25\u683C\u6309\u56FA\u5B9A\u56DB\u8282\uFF0C\u6807\u9898\u4E0E\u987A\u5E8F\u4E0D\u5F97\u6539\u52A8\uFF0C\u4E0D\u8981\u65B0\u589E\u6216\u7701\u7565\u5C0F\u8282\u3002",
+  "**\u7EAF\u6587\u672C\u8F93\u51FA**\uFF1A\u4E0D\u8981\u4F7F\u7528 Markdown\uFF08\u4E0D\u8981\u661F\u53F7\u52A0\u7C97\u3001\u4E95\u53F7\u6807\u9898\u3001\u4EE3\u7801\u5757\uFF09\uFF0C\u5C0F\u8282\u5199\u6210\u300C\u7ED3\u8BBA\uFF1A\u2026\u2026\u300D\u8FD9\u79CD\u5F62\u5F0F\uFF0C\u7528\u5168\u89D2\u5192\u53F7\u3002",
+  "\u7ED3\u8BBA\u5FC5\u987B\u660E\u786E\u7ED9\u51FA\u504F\u5F3A\uFF0F\u504F\u5F31\uFF0F\u9707\u8361\u7684\u5224\u65AD\u548C\u5F53\u524D\u8BE5\u6309\u4EC0\u4E48\u5047\u8BBE\u770B\uFF0C\u4E0D\u8981\u7528\u300C\u9700\u6301\u7EED\u89C2\u5BDF\u300D\u300C\u6709\u5F85\u786E\u8BA4\u300D\u8FD9\u7C7B\u4E0D\u8868\u6001\u7684\u63AA\u8F9E\u6536\u5C3E\u3002",
   "\u4E0D\u8981\u7ED9\u786E\u5B9A\u6027\u9884\u6D4B\uFF0C\u4E0D\u8981\u76F4\u63A5\u5EFA\u8BAE\u4E70\u5165\u6216\u5356\u51FA\uFF0C\u4E0D\u8981\u7ED9\u76EE\u6807\u4EF7\u3002",
-  "\u4E0D\u8981\u7701\u7565\u4EFB\u4F55\u4E00\u8282\uFF1B\u6570\u636E\u7F3A\u5931\u5C31\u5199\u300C\u6570\u636E\u7F3A\u5931\u300D\uFF0C\u4E0D\u8981\u7528 0 \u6216\u300C\u5E73\u7A33\u300D\u4EE3\u66FF\u3002",
-  "\u5F15\u7528\u4EF7\u4F4D\u53EA\u80FD\u6765\u81EA levels \u4E0E rule_context\uFF0C\u4E0D\u5F97\u81EA\u884C\u63A8\u7B97\u65B0\u4EF7\u4F4D\u3002"
+  "\u5F15\u7528\u4EF7\u4F4D\u53EA\u80FD\u6765\u81EA levels \u4E0E rule_context\uFF0C\u4E0D\u5F97\u81EA\u884C\u63A8\u7B97\u65B0\u4EF7\u4F4D\u3002",
+  "\u6BCF\u8282 1\u20133 \u53E5\uFF0C\u5168\u6587\u4E0D\u8D85\u8FC7 400 \u5B57\uFF1B\u4E0D\u8981\u7F57\u5217\u5168\u90E8\u5206\u9879\u6570\u636E\uFF0C\u53EA\u5F15\u7528\u652F\u6491\u4F60\u5224\u65AD\u7684\u90A3\u51E0\u4E2A\u6570\u503C\u3002"
 ].join("");
 var TEMPLATE = [
-  "\u6309\u4EE5\u4E0B\u56FA\u5B9A\u683C\u5F0F\u751F\u6210\u77ED\u7EBF\u5206\u6790\uFF0C\u683C\u5F0F\u548C\u6807\u9898\u5FC5\u987B\u4FDD\u7559\uFF1A",
+  "\u6309\u4EE5\u4E0B\u56DB\u8282\u8F93\u51FA\uFF0C\u6807\u9898\u4E0E\u987A\u5E8F\u4E0D\u5F97\u6539\u52A8\uFF1A",
   "",
-  "\u7ED3\u8BBA\uFF1A\u4E00\u53E5\u8BDD\u6982\u62EC\u6280\u672F\u72B6\u6001\uFF0C\u5FC5\u987B\u5305\u542B\u8D8B\u52BF\u3001\u65E5\u7EBF/\u5468\u7EBF\u72B6\u6001\u3001\u652F\u6491\u9644\u8FD1\u6216\u538B\u529B\u9644\u8FD1\u3001\u662F\u5426\u6709\u53CD\u62BD/\u8FC7\u70ED\u3001\u662F\u5426\u6709\u8F6C\u5F3A\u4FE1\u53F7\u3002",
+  "\u7ED3\u8BBA\uFF1A\u4E00\u53E5\u8BDD\uFF08\u4E0D\u8D85\u8FC7 40 \u5B57\uFF09\u8BF4\u660E\u77ED\u7EBF\u65B9\u5411\u3001\u5F53\u524D\u5904\u5728\u4EC0\u4E48\u4F4D\u7F6E\u3001\u6700\u8FD1\u4E00\u6863\u5173\u952E\u4EF7\u4F4D\u662F\u591A\u5C11\u3001\u73B0\u5728\u8BE5\u6309\u4EC0\u4E48\u5047\u8BBE\u770B\u3002",
   "",
-  "\u4E8B\u5B9E\u6570\u636E\uFF1A",
-  "- \u6536\u76D8\uFF1A...",
-  "- MA5/10/20/60/120\uFF1A...",
-  "- MACD\uFF1ADIF ...\uFF0CDEA ...\uFF0C\u67F1\u4F53 ...\uFF0C\u5E76\u89E3\u91CA\u589E\u5F3A/\u51CF\u5F31",
-  "- RSI14\uFF1A...\uFF0C\u89E3\u91CA\u6240\u5904\u533A\u95F4",
-  "- \u6210\u4EA4\u91CF / VMA20\uFF1A... / ...\uFF0C\u91CF\u6BD4\u7EA6 ...\uFF0C\u89E3\u91CA\u653E\u91CF/\u7F29\u91CF\uFF08\u6570\u636E\u6E90\u4E0D\u542B\u6210\u4EA4\u91CF\u65F6\u5199\u300C\u6570\u636E\u7F3A\u5931\u300D\uFF0C\u4E0D\u8981\u731C\uFF09",
-  "- \u8FD1 20/60/120 \u65E5\u533A\u95F4\uFF1A\u9AD8\u70B9 ... / ... / ...\uFF0C\u4F4E\u70B9 ... / ... / ...\uFF08\u53E3\u5F84\u662F\u6536\u76D8\u4EF7\uFF09",
+  "\u4E3A\u4EC0\u4E48\u4E0D\u6309\u53E6\u4E00\u6761\u770B\uFF1A\u70B9\u51FA\u4E0E\u7ED3\u8BBA\u76F8\u53CD\u7684\u90A3\u6761\u4FE1\u53F7\uFF0C\u5FC5\u987B\u5F15\u7528\u5177\u4F53\u6570\u503C\uFF0C\u8BF4\u660E\u4E3A\u4EC0\u4E48\u7ED9\u5B83\u66F4\u4F4E\u7684\u6743\u91CD\u3002conflicts \u4E3A\u7A7A\u65F6\u5199\u300C\u672C\u8F6E\u65E0\u660E\u663E\u51B2\u7A81\u300D\uFF0C\u5E76\u8BF4\u660E\u4F60\u538B\u4F4E\u4E86\u54EA\u6761\u8BC1\u636E\u7684\u6743\u91CD\u3002",
   "",
-  "\u89C4\u5219\u5224\u65AD\uFF1A",
-  "- \u8D8B\u52BF\uFF1A...",
-  "- \u4EF7\u683C\u9636\u6BB5\uFF1A...",
-  "- \u4F4D\u7F6E\uFF1A...",
-  "- \u52A8\u91CF\uFF1A...",
-  "- \u91CF\u80FD\uFF1A...",
+  "\u5468\u671F\u8C01\u8BF4\u4E86\u7B97\uFF1A\u65E5\u7EBF\u4E0E\u5468\u7EBF\u65B9\u5411\u76F8\u53CD\u65F6\u8BF4\u660E\u4EE5\u8C01\u4E3A\u51C6\u3001\u4E3A\u4EC0\u4E48\uFF1B\u65B9\u5411\u4E00\u81F4\u5C31\u4E00\u53E5\u8BDD\u5199\u300C\u65E5\u7EBF\u4E0E\u5468\u7EBF\u540C\u5411\u300D\u3002",
   "",
-  "\u5173\u952E\u4EF7\u4F4D\uFF1A",
-  "- \u652F\u6491\uFF1A...",
-  "- \u538B\u529B\uFF1A...",
-  "",
-  "\u540E\u7EED\u89E6\u53D1\uFF1A",
-  "- \u8F6C\u5F3A\uFF1A...",
-  "- \u8F6C\u5F31\uFF1A...",
-  "- \u89C2\u5BDF\uFF1A...",
-  "",
-  "\u89C4\u5219\u53E3\u5F84\uFF1A\u4EF7\u683C\u76F8\u5BF9 MA5/10/20/60/120 \u5224\u65AD\u8D8B\u52BF\uFF1B\u65E5\u7EBF\u4E0E\u5468\u7EBF\u540C\u65F6\u53C2\u8003\uFF1BMACD \u4E0E RSI \u5224\u65AD\u52A8\u91CF\uFF1B",
-  "\u6210\u4EA4\u91CF\u76F8\u5BF9 20 \u65E5\u5747\u91CF\u5224\u65AD\u653E\u91CF\u6216\u7F29\u91CF\uFF1B\u5173\u952E\u4EF7\u4F4D\u5FC5\u987B\u5F15\u7528 levels \u4E0E rule_context\uFF0C\u4E0D\u5F97\u7F16\u9020\u3002"
+  "\u4EC0\u4E48\u60C5\u51B5\u7B97\u6211\u9519\uFF1A\u7ED9 1\u20132 \u6761\u53EF\u9A8C\u8BC1\u7684\u5931\u6548\u6761\u4EF6\uFF0C\u5FC5\u987B\u843D\u5230\u5177\u4F53\u4EF7\u4F4D\u6216\u6307\u6807\uFF08\u4F8B\u5982\u300C\u6536\u76D8\u7AD9\u56DE MA5 15.07 \u4E14\u6B21\u65E5\u4E0D\u7834\u300D\uFF09\u3002"
 ].join("\n");
 function buildShortPrompt(input) {
   const payload = {
@@ -1396,9 +1472,11 @@ function buildShortPrompt(input) {
       plan: input.report.plan.map((item) => ({ when: item.when, then: item.then }))
     },
     rule_context: input.context,
+    conflicts: input.conflicts.length > 0 ? input.conflicts.map((item) => ({ topic: item.topic, sides: item.sides, hint: item.hint })) : [],
     data_notes: [
       ...input.subject.warnings,
-      "\u533A\u95F4\u9AD8\u4F4E\u70B9\u6309\u6536\u76D8\u4EF7\u8BA1\u7B97\uFF0C\u975E\u76D8\u4E2D\u6700\u9AD8/\u6700\u4F4E\uFF1B\u5468\u7EBF\u6309\u6BCF\u5468\u672B\u6536\u76D8\u4EF7\u5408\u6210\u3002"
+      "\u533A\u95F4\u9AD8\u4F4E\u70B9\u6309\u6536\u76D8\u4EF7\u8BA1\u7B97\uFF0C\u975E\u76D8\u4E2D\u6700\u9AD8/\u6700\u4F4E\uFF1B\u5468\u7EBF\u6309\u6BCF\u5468\u672B\u6536\u76D8\u4EF7\u5408\u6210\u3002",
+      input.conflicts.length === 0 ? "conflicts \u4E3A\u7A7A\uFF1A\u672C\u8F6E\u5404\u9879\u89C4\u5219\u5224\u65AD\u65B9\u5411\u4E00\u81F4\u3002" : "conflicts \u5DF2\u6309\u4F18\u5148\u7EA7\u6392\u5E8F\uFF0C\u7B2C\u4E00\u6761\u662F\u6700\u9700\u8981\u88C1\u51B3\u7684\u3002"
     ]
   };
   return {
@@ -1411,41 +1489,40 @@ function buildShortPrompt(input) {
 function fallbackShortText(input) {
   const r = input.report;
   const c = input.context;
-  const supports = r.levels.filter((item) => item.kind === "support").slice(0, 3);
-  const resistances = r.levels.filter((item) => item.kind === "resistance").slice(0, 3);
-  const supportText = supports.length > 0 ? supports.map((item) => `${item.label} ${item.value}`).join("\u3001") : "\u6682\u65E0\u660E\u786E\u4E0B\u65B9\u652F\u6491";
-  const resistanceText = resistances.length > 0 ? resistances.map((item) => `${item.label} ${item.value}`).join("\u3001") : "\u6682\u65E0\u660E\u786E\u4E0A\u65B9\u538B\u529B";
-  const num4 = (value, digits = 2) => value === null ? "\u6570\u636E\u7F3A\u5931" : String(round2(value, digits));
-  const weekly = c.weekly.available ? `\u5468\u7EBF${c.weekly.trend}` : "\u5468\u7EBF\u6570\u636E\u4E0D\u8DB3";
-  const volumeLine = r.volume.available ? `${num4(c.lastOhlc.volume)} / ${num4(r.volume.ma20)}\uFF0C\u91CF\u6BD4\u7EA6 ${num4(r.volume.ratio)}\uFF0C${r.volume.label}` : "\u6570\u636E\u7F3A\u5931\uFF08\u8FD9\u4E2A\u6570\u636E\u6E90\u7684\u65E5\u7EBF\u4E0D\u542B\u6210\u4EA4\u91CF\uFF0C\u4E0D\u505A\u63A8\u6D4B\uFF09";
+  const supports = r.levels.filter((item) => item.kind === "support").sort((a, b) => b.value - a.value);
+  const resistances = r.levels.filter((item) => item.kind === "resistance").sort((a, b) => a.value - b.value);
+  const nearestSupport = supports[0] ?? null;
+  const nearestResistance = resistances[0] ?? null;
+  const stance = r.trend.label === "\u7A7A\u5934\u6392\u5217" || c.judgement.belowMa20 === true && r.trend.tone === "warn" ? "\u504F\u5F31" : r.trend.label === "\u591A\u5934\u6392\u5217" && (r.stage.posPct ?? 0) < 75 ? "\u504F\u5F3A" : "\u9707\u8361";
+  const place = r.stage.posPct === null ? "\u533A\u95F4\u4F4D\u7F6E\u4E0D\u53EF\u7B97" : `\u8FD1 ${r.stage.window} \u65E5\u533A\u95F4 ${r.stage.posPct}% \u4F4D\u7F6E`;
+  const keyLevel = nearestSupport ? `\u4E0B\u65B9\u770B ${nearestSupport.label} ${nearestSupport.value}` : nearestResistance ? `\u4E0A\u65B9\u770B ${nearestResistance.label} ${nearestResistance.value}` : "\u5173\u952E\u4EF7\u4F4D\u6682\u4E0D\u660E\u786E";
+  const conclusion = `${stance}\uFF1A${place}\uFF0C${keyLevel}\uFF0C\u6309${stance === "\u504F\u5F31" ? "\u53CD\u62BD\u4E0D\u8FFD\u3001\u7834\u4F4D\u770B\u53CD\u62BD" : stance === "\u504F\u5F3A" ? "\u56DE\u8E29\u4F18\u5148\u3001\u4E0D\u8FFD\u9AD8" : "\u533A\u95F4\u5185\u9AD8\u629B\u4F4E\u5438\u9700\u8C28\u614E"}\u5BF9\u5F85`;
+  const top = input.conflicts[0];
+  const why = top ? `${top.topic}\u2014\u2014${top.sides.join("\uFF1B")}\u3002${top.hint}` : `\u672C\u8F6E\u65E0\u660E\u663E\u51B2\u7A81\uFF1A${r.trend.label}\u3001${r.momentum.rsiLabel}\uFF0F${r.momentum.macdLabel}\u3001${r.stage.label}\u65B9\u5411\u4E00\u81F4\uFF0C\u538B\u4F4E\u6743\u91CD\u7684\u662F${r.volume.available ? "\u77ED\u7EBF\u6CE2\u52A8\u672C\u8EAB" : "\u91CF\u80FD\u7F3A\u5931"}`;
+  const cycle = c.weekly.available ? (() => {
+    const dayDir = directionOf(r.trend.label);
+    const weekDir = directionOf(c.weekly.trend);
+    if (dayDir !== "flat" && weekDir !== "flat" && dayDir !== weekDir) {
+      return `\u4EE5\u65E5\u7EBF\u4E3A\u51C6\uFF1A\u65E5\u7EBF${r.trend.label}\u3001\u5468\u7EBF${c.weekly.trend}\uFF0C\u5468\u671F\u76F8\u53CD\uFF0C\u77ED\u7EBF\u670D\u4ECE\u65E5\u7EBF\uFF0C\u540C\u65F6\u4E0B\u8C03\u8FD9\u6CE2\u884C\u60C5\u7684\u7A7A\u95F4\u9884\u671F\u3002`;
+    }
+    return `\u65E5\u7EBF\u4E0E\u5468\u7EBF\u540C\u5411\uFF08\u65E5\u7EBF${r.trend.label}\u3001\u5468\u7EBF${c.weekly.trend}\uFF09\u3002`;
+  })() : "\u5468\u7EBF\u6570\u636E\u4E0D\u8DB3\uFF08\u4E0D\u8DB3 10 \u5468\uFF09\uFF0C\u4EC5\u6309\u65E5\u7EBF\u5224\u65AD\u3002";
+  const wrong = [];
+  if (nearestResistance) wrong.push(`\u6536\u76D8\u7AD9\u56DE ${nearestResistance.label} ${nearestResistance.value} \u4E0A\u65B9\u4E14\u6B21\u65E5\u4E0D\u7834`);
+  if (nearestSupport) wrong.push(`\u6536\u76D8\u8DCC\u7834 ${nearestSupport.label} ${nearestSupport.value} \u4E14\u53CD\u62BD\u6536\u4E0D\u56DE`);
+  const wrongText = wrong.length > 0 ? `\u51FA\u73B0\u4EE5\u4E0B\u4EFB\u4E00\u60C5\u51B5\u5373\u89C6\u4E3A\u4E0A\u8FF0\u5224\u65AD\u5931\u6548\uFF1A${wrong.join("\uFF1B")}\u3002` : "\u5173\u952E\u4EF7\u4F4D\u4E0D\u8DB3\uFF0C\u65E0\u6CD5\u7ED9\u51FA\u53EF\u9A8C\u8BC1\u7684\u5931\u6548\u6761\u4EF6\u2014\u2014\u5148\u8865\u8DB3\u65E5\u7EBF\u518D\u8BF4\u3002";
+  const notes = r.warnings.length > 0 ? `
+
+\uFF08\u6570\u636E\u8BF4\u660E\uFF1A${r.warnings.join("\uFF1B")}\uFF09` : "";
   return [
-    `\u7ED3\u8BBA\uFF1A${r.name}\u5F53\u524D\u6280\u672F\u9762\u4E3A${r.trend.label}\uFF0C\u52A8\u91CF${r.momentum.macdLabel}\uFF0C${r.volume.available ? `\u91CF\u80FD${r.volume.label}` : "\u91CF\u80FD\u6570\u636E\u7F3A\u5931"}\uFF1B\u65E5\u7EBF${r.stage.label}\uFF0C${weekly}\u3002\u77ED\u7EBF\u91CD\u70B9\u770B ${supportText} \u80FD\u5426\u5B88\u4F4F\uFF0C\u4EE5\u53CA\u53CD\u5F39\u80FD\u5426\u91CD\u65B0\u7AD9\u56DE\u4E3B\u8981\u5747\u7EBF\u3002`,
+    `\u7ED3\u8BBA\uFF1A${conclusion}\u3002`,
     "",
-    "\u4E8B\u5B9E\u6570\u636E\uFF1A",
-    `- \u6536\u76D8\uFF1A${num4(r.price)}\uFF08${r.asOf}\uFF09`,
-    `- MA5/10/20/60/120\uFF1A${num4(r.trend.ma5)} / ${num4(c.ma10)} / ${num4(r.trend.ma20)} / ${num4(r.trend.ma60)} / ${num4(c.ma120)}`,
-    `- MACD\uFF1ADIF ${num4(r.momentum.macdDiff, 3)}\uFF0CDEA ${num4(r.momentum.macdDea, 3)}\uFF0C\u67F1\u4F53 ${num4(r.momentum.macdHist, 3)}\uFF0C${r.momentum.macdLabel}`,
-    `- RSI14\uFF1A${num4(r.momentum.rsi14, 1)}\uFF0C${r.momentum.rsiLabel}\uFF08${c.judgement.rsiZone}\uFF09`,
-    `- \u6210\u4EA4\u91CF / VMA20\uFF1A${volumeLine}`,
-    `- \u8FD1 20/60/120 \u65E5\u533A\u95F4\uFF1A\u9AD8\u70B9 ${num4(c.ranges.d20.high)} / ${num4(c.ranges.d60.high)} / ${num4(c.ranges.d120.high)}\uFF0C\u4F4E\u70B9 ${num4(c.ranges.d20.low)} / ${num4(c.ranges.d60.low)} / ${num4(c.ranges.d120.low)}\uFF08\u6536\u76D8\u4EF7\u53E3\u5F84\uFF09`,
+    `\u4E3A\u4EC0\u4E48\u4E0D\u6309\u53E6\u4E00\u6761\u770B\uFF1A${why}\u3002`,
     "",
-    "\u89C4\u5219\u5224\u65AD\uFF1A",
-    `- \u8D8B\u52BF\uFF1A${r.trend.label}\u3002${r.trend.detail}`,
-    `- \u4EF7\u683C\u9636\u6BB5\uFF1A${r.stage.label}\u3002${r.stage.detail}`,
-    `- \u4F4D\u7F6E\uFF1A${r.stage.posPct === null ? "\u533A\u95F4\u4F4D\u7F6E\u4E0D\u53EF\u7B97" : `\u533A\u95F4\u4F4D\u7F6E ${r.stage.posPct}%`}\uFF1B\u4E0B\u65B9 ${supportText}\uFF0C\u4E0A\u65B9 ${resistanceText}\u3002`,
-    `- \u52A8\u91CF\uFF1A${r.momentum.detail}`,
-    `- \u91CF\u80FD\uFF1A${r.volume.label}\u3002${r.volume.note}`,
+    `\u5468\u671F\u8C01\u8BF4\u4E86\u7B97\uFF1A${cycle}`,
     "",
-    "\u5173\u952E\u4EF7\u4F4D\uFF1A",
-    `- \u652F\u6491\uFF1A${supportText}`,
-    `- \u538B\u529B\uFF1A${resistanceText}`,
-    "",
-    "\u540E\u7EED\u89E6\u53D1\uFF1A",
-    `- \u8F6C\u5F3A\uFF1A\u5148\u6536\u590D\u6700\u8FD1\u4E00\u6863\u538B\u529B\uFF0C\u518D\u653E\u91CF\u7AD9\u56DE MA20/MA60 \u533A\u57DF\u3002`,
-    `- \u8F6C\u5F31\uFF1A\u8DCC\u7834\u4E3B\u8981\u652F\u6491\u4E14\u65E0\u6CD5\u5FEB\u901F\u6536\u56DE\uFF0C\u5C24\u5176\u4F34\u968F\u653E\u91CF\u65F6\uFF0C\u77ED\u7EBF\u7ED3\u6784\u8F6C\u5F31\u3002`,
-    `- \u89C2\u5BDF\uFF1A\u5982\u679C\u5728\u652F\u6491\u9644\u8FD1\u7F29\u91CF\u6B62\u8DCC\u5E76\u51FA\u73B0\u653E\u91CF\u9633\u7EBF\uFF0C\u5148\u6309\u53CD\u62BD\u4FEE\u590D\u770B\uFF1B\u6CA1\u6709\u7AD9\u56DE MA20 \u524D\uFF0C\u4E0D\u6309\u8D8B\u52BF\u8F6C\u5F3A\u5904\u7406\u3002`,
-    "",
-    r.warnings.length > 0 ? `\uFF08\u6570\u636E\u8BF4\u660E\uFF1A${r.warnings.join("\uFF1B")}\uFF09` : ""
+    `\u4EC0\u4E48\u60C5\u51B5\u7B97\u6211\u9519\uFF1A${wrongText}`,
+    notes.trim()
   ].join("\n").trim();
 }
 
@@ -1788,20 +1865,21 @@ var shortAiCache = /* @__PURE__ */ new Map();
 var SHORT_AI_TTL_MS = 10 * 60 * 1e3;
 async function shortAiOf(runtime, subject, report, context, enabled) {
   const started = Date.now();
-  const ruleText = fallbackShortText({ subject, report, context });
+  const conflicts = detectConflicts(report, context);
+  const ruleText = fallbackShortText({ subject, report, context, conflicts });
   if (!enabled) {
     return { ok: false, source: "rule", text: ruleText, ms: 0, error: "\u672A\u542F\u7528 AI \u89E3\u8BFB" };
   }
-  const key = `${subject.code}:${report.asOf}`;
+  const key = `v3:${subject.code}:${report.asOf}`;
   const hit = shortAiCache.get(key);
   if (hit && Date.now() - hit.at < SHORT_AI_TTL_MS) return hit.value;
-  const prompt = buildShortPrompt({ subject, report, context });
+  const prompt = buildShortPrompt({ subject, report, context, conflicts });
   const result = await runtime.llm.chat({
     system: prompt.system,
     user: prompt.user,
     temperature: 0.25,
-    // 推理型模型的思考也吃额度：1600 会把「后续触发」压掉半截，给到 2600 才稳。
-    maxTokens: 2600,
+    // 四节裁决篇幅更短，2200 足够；仍留余量给推理型模型的思考。
+    maxTokens: 2200,
     label: `\u77ED\u7EBF\u89E3\u8BFB \xB7 ${subject.code}`
   });
   const value = result.ok && result.text.trim() !== "" ? { ok: true, source: "ai", text: result.text.trim(), model: result.model, ms: Date.now() - started, truncated: result.truncated } : { ok: false, source: "rule", text: ruleText, ms: Date.now() - started, error: result.error ?? "\u6A21\u578B\u8FD4\u56DE\u4E3A\u7A7A" };

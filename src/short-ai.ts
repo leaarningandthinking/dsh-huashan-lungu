@@ -298,48 +298,156 @@ export function buildShortContext(data: StockData, report: ShortReport): ShortCo
   }
 }
 
+/**
+ * 规则之间的矛盾清单。
+ *
+ * 为什么要有这一层：规则层每项只做「独立判断」，四项并列摆出来时经常互相打架
+ * （低位显示绿色、趋势却是空头排列；日线空头、周线震荡）。并列展示不会告诉用户该信谁，
+ * 而「该信谁」恰恰是模型能干的、规则干不了的活。
+ *
+ * 所以冲突由代码先算出来（纯计算、可复核、不花模型额度），模型只负责裁决，
+ * 不必自己在一堆数字里找矛盾——那既慢又容易漏。
+ */
+export interface ShortConflict {
+  topic: string
+  /** 冲突的两侧，各带具体数值，模型可以直接引用 */
+  sides: string[]
+  /** 这类冲突的一般裁决原则（先验，不是结论） */
+  hint: string
+  priority: number
+}
+
+function directionOf(label: string): 'up' | 'down' | 'flat' {
+  if (label === '多头排列' || label === '强势' || label === '偏强') return 'up'
+  if (label === '空头排列' || label === '弱势' || label === '偏弱') return 'down'
+  return 'flat'
+}
+
+export function detectConflicts(report: ShortReport, context: ShortContext): ShortConflict[] {
+  const out: ShortConflict[] = []
+  const { trend, stage, momentum, volume } = report
+  const price = report.price
+
+  // 1) 周期冲突：日线与周线方向相反。短线该服从日线，但持仓预期要下调。
+  if (context.weekly.available) {
+    const dayDir = directionOf(trend.label)
+    const weekDir = directionOf(context.weekly.trend)
+    if (dayDir !== 'flat' && weekDir !== 'flat' && dayDir !== weekDir) {
+      out.push({
+        topic: '日线与周线方向相反',
+        sides: [
+          `日线${trend.label}（MA20 五日${trend.slope20 === null ? '不可算' : trend.slope20 > 0 ? `+${round(trend.slope20)}` : round(trend.slope20)}）`,
+          `周线${context.weekly.trend}（周收盘 ${context.weekly.close ?? '缺失'}，周 MA20 ${context.weekly.ma20 ?? '缺失'}）`,
+        ],
+        hint: '短线以日线为准，周线只做背景；周期相反时不要按周线方向给出短线结论，同时下调这波行情能走多远的预期。',
+        priority: 90,
+      })
+    }
+  }
+
+  // 2) 位置与趋势相反：低位 + 空头排列（或高位 + 多头排列）。
+  if (stage.posPct !== null) {
+    if (stage.posPct <= 25 && trend.label === '空头排列') {
+      out.push({
+        topic: '位置在低位，趋势却是空头排列',
+        sides: [
+          `现价处于近 ${stage.window} 日区间 ${stage.posPct}% 位置（规则卡给了正面色）`,
+          `均线空头排列，价格在 MA5/MA20/MA60 之下`,
+        ],
+        hint: '位置低只说明跌得多，不说明跌完了。趋势与动量同向向下时，位置信号的权重应压到最低；需要收盘止跌 + 量能配合才能升级为有效支撑。不要因为「位置低」给出偏强结论。',
+        priority: 80,
+      })
+    }
+    if (stage.posPct >= 75 && trend.label === '多头排列') {
+      out.push({
+        topic: '位置在高位，趋势仍是多头排列',
+        sides: [`现价处于近 ${stage.window} 日区间 ${stage.posPct}% 位置`, '均线多头排列，趋势尚未破坏'],
+        hint: '趋势没坏不等于还能追。上沿附近要强调容错低、需要放量突破才成立，不能只凭多头排列给偏强。',
+        priority: 70,
+      })
+    }
+  }
+
+  // 3) 动量与位置相反：超卖但空头动能在扩张，或超买但动能在衰减。
+  const rsiLabel = momentum.rsiLabel
+  const macdLabel = momentum.macdLabel
+  if ((rsiLabel === '超卖' || rsiLabel === '严重超卖') && macdLabel === '空头动能') {
+    out.push({
+      topic: 'RSI 已进超卖区，MACD 空头动能仍在扩张',
+      sides: [`RSI14 ${momentum.rsi14}（${rsiLabel}）`, `MACD 柱 ${momentum.macdHist}（${macdLabel}）`],
+      hint: '超卖只说明跌得急，不代表跌势结束；动能仍在向下扩张时，反抽不能当反转，不能给偏强结论。',
+      priority: 75,
+    })
+  }
+  if ((rsiLabel === '超买' || rsiLabel === '严重超买') && macdLabel === '动能衰减') {
+    out.push({
+      topic: 'RSI 超买，但 MACD 动能已在衰减',
+      sides: [`RSI14 ${momentum.rsi14}（${rsiLabel}）`, `MACD 柱 ${momentum.macdHist}（${macdLabel}）`],
+      hint: '高位动能衰减时，向上突破的持续性要打折，不要把惯性上冲当成新一波启动。',
+      priority: 75,
+    })
+  }
+  if (trend.label === '空头排列' && macdLabel === '动能修复') {
+    out.push({
+      topic: '空头排列中出现动能修复',
+      sides: ['均线仍为空头排列', `MACD 柱 ${momentum.macdHist}（${macdLabel}）`],
+      hint: '空头排列里的动能修复多数是反抽而非反转，只有站回 MA20 并保持才谈得上结构改善。',
+      priority: 60,
+    })
+  }
+
+  // 4) 证据链缺口：没有成交量，所有需要量能确认的结论都得降权。
+  if (!volume.available) {
+    out.push({
+      topic: '量能数据缺失，部分结论无法验证',
+      sides: ['这个数据源的日线不含成交量', '突破有效性、缩量止跌、量价背离均无法判断'],
+      hint: '凡是以「放量突破」「缩量止跌」为前提的结论，都必须明确降权或标注不可验证，不能默认成立。',
+      priority: 85,
+    })
+  }
+
+  // 5) 支撑贴身：距最近支撑不足 1%，容错区间极窄。
+  if (price !== null) {
+    const supports = report.levels.filter(item => item.kind === 'support' && item.value < price)
+    const nearest = supports.sort((a, b) => b.value - a.value)[0]
+    if (nearest && (price - nearest.value) / price <= 0.01) {
+      out.push({
+        topic: '价格紧贴最近一档支撑',
+        sides: [`现价 ${round(price)}`, `${nearest.label} ${nearest.value}（距现价 ${round(((nearest.value - price) / price) * 100, 2)}%）`],
+        hint: '容错空间不足 1%，守住与破位只差一根 K 线；此时不要给「已经企稳」这类结论，应把破位条件写成明确的收盘价。',
+        priority: 65,
+      })
+    }
+  }
+
+  return out.sort((a, b) => b.priority - a.priority).slice(0, 5).map(item => ({ ...item }))
+}
+
 const SYSTEM = [
-  '你是A股短线技术分析助手。只根据给定数据分析，不编造行情，不臆测消息面。',
-  '输出中文，严格贴合给定的固定模板，标题与顺序不得改动。',
+  '你是A股短线技术分析助手。均线、MACD、RSI、区间位置、关键价位都已由规则层算好并展示在界面上，',
+  '你的任务不是复述这些数字，而是**裁决互相矛盾的信号**：判断哪条证据更可信、哪条应该降权、结论在什么条件下失效。',
+  '只根据给定数据分析，不编造行情，不臆测消息面。',
+  '输出中文，严格按固定四节，标题与顺序不得改动，不要新增或省略小节。',
+  '**纯文本输出**：不要使用 Markdown（不要星号加粗、井号标题、代码块），小节写成「结论：……」这种形式，用全角冒号。',
+  '结论必须明确给出偏强／偏弱／震荡的判断和当前该按什么假设看，不要用「需持续观察」「有待确认」这类不表态的措辞收尾。',
   '不要给确定性预测，不要直接建议买入或卖出，不要给目标价。',
-  '不要省略任何一节；数据缺失就写「数据缺失」，不要用 0 或「平稳」代替。',
   '引用价位只能来自 levels 与 rule_context，不得自行推算新价位。',
+  '每节 1–3 句，全文不超过 400 字；不要罗列全部分项数据，只引用支撑你判断的那几个数值。',
 ].join('')
 
 const TEMPLATE = [
-  '按以下固定格式生成短线分析，格式和标题必须保留：',
+  '按以下四节输出，标题与顺序不得改动：',
   '',
-  '结论：一句话概括技术状态，必须包含趋势、日线/周线状态、支撑附近或压力附近、是否有反抽/过热、是否有转强信号。',
+  '结论：一句话（不超过 40 字）说明短线方向、当前处在什么位置、最近一档关键价位是多少、现在该按什么假设看。',
   '',
-  '事实数据：',
-  '- 收盘：...',
-  '- MA5/10/20/60/120：...',
-  '- MACD：DIF ...，DEA ...，柱体 ...，并解释增强/减弱',
-  '- RSI14：...，解释所处区间',
-  '- 成交量 / VMA20：... / ...，量比约 ...，解释放量/缩量（数据源不含成交量时写「数据缺失」，不要猜）',
-  '- 近 20/60/120 日区间：高点 ... / ... / ...，低点 ... / ... / ...（口径是收盘价）',
+  '为什么不按另一条看：点出与结论相反的那条信号，必须引用具体数值，说明为什么给它更低的权重。conflicts 为空时写「本轮无明显冲突」，并说明你压低了哪条证据的权重。',
   '',
-  '规则判断：',
-  '- 趋势：...',
-  '- 价格阶段：...',
-  '- 位置：...',
-  '- 动量：...',
-  '- 量能：...',
+  '周期谁说了算：日线与周线方向相反时说明以谁为准、为什么；方向一致就一句话写「日线与周线同向」。',
   '',
-  '关键价位：',
-  '- 支撑：...',
-  '- 压力：...',
-  '',
-  '后续触发：',
-  '- 转强：...',
-  '- 转弱：...',
-  '- 观察：...',
-  '',
-  '规则口径：价格相对 MA5/10/20/60/120 判断趋势；日线与周线同时参考；MACD 与 RSI 判断动量；',
-  '成交量相对 20 日均量判断放量或缩量；关键价位必须引用 levels 与 rule_context，不得编造。',
+  '什么情况算我错：给 1–2 条可验证的失效条件，必须落到具体价位或指标（例如「收盘站回 MA5 15.07 且次日不破」）。',
 ].join('\n')
 
-export function buildShortPrompt(input: { subject: ShortSubject; report: ShortReport; context: ShortContext }): { system: string; user: string } {
+export function buildShortPrompt(input: { subject: ShortSubject; report: ShortReport; context: ShortContext; conflicts: ShortConflict[] }): { system: string; user: string } {
   const payload = {
     code: input.subject.code,
     name: input.subject.name,
@@ -372,9 +480,13 @@ export function buildShortPrompt(input: { subject: ShortSubject; report: ShortRe
       plan: input.report.plan.map(item => ({ when: item.when, then: item.then })),
     },
     rule_context: input.context,
+    conflicts: input.conflicts.length > 0
+      ? input.conflicts.map(item => ({ topic: item.topic, sides: item.sides, hint: item.hint }))
+      : [],
     data_notes: [
       ...input.subject.warnings,
       '区间高低点按收盘价计算，非盘中最高/最低；周线按每周末收盘价合成。',
+      input.conflicts.length === 0 ? 'conflicts 为空：本轮各项规则判断方向一致。' : 'conflicts 已按优先级排序，第一条是最需要裁决的。',
     ],
   }
   return {
@@ -383,47 +495,73 @@ export function buildShortPrompt(input: { subject: ShortSubject; report: ShortRe
   }
 }
 
-/** 模型不可用时的兜底：用规则结果拼同一套模板，措辞像人写的但不含任何推测。 */
-export function fallbackShortText(input: { subject: ShortSubject; report: ShortReport; context: ShortContext }): string {
+/**
+ * 模型不可用时的兜底：同样只写四节，但裁决逻辑用规则代替模型。
+ *
+ * 兜底的取舍必须和模型一致，否则用户看到的是「两套口径」——上一版把五节事实全抄一遍，
+ * 结果兜底文本和 AI 文本长得一模一样，连「模型挂了」都看不出来。这一版只保留判断，
+ * 事实一律回规则卡上看。
+ */
+export function fallbackShortText(input: {
+  subject: ShortSubject
+  report: ShortReport
+  context: ShortContext
+  conflicts: ShortConflict[]
+}): string {
   const r = input.report
   const c = input.context
-  const supports = r.levels.filter(item => item.kind === 'support').slice(0, 3)
-  const resistances = r.levels.filter(item => item.kind === 'resistance').slice(0, 3)
-  const supportText = supports.length > 0 ? supports.map(item => `${item.label} ${item.value}`).join('、') : '暂无明确下方支撑'
-  const resistanceText = resistances.length > 0 ? resistances.map(item => `${item.label} ${item.value}`).join('、') : '暂无明确上方压力'
-  const num = (value: number | null, digits = 2) => (value === null ? '数据缺失' : String(round(value, digits)))
-  const weekly = c.weekly.available ? `周线${c.weekly.trend}` : '周线数据不足'
-  const volumeLine = r.volume.available
-    ? `${num(c.lastOhlc.volume)} / ${num(r.volume.ma20)}，量比约 ${num(r.volume.ratio)}，${r.volume.label}`
-    : '数据缺失（这个数据源的日线不含成交量，不做推测）'
+  const supports = r.levels.filter(item => item.kind === 'support').sort((a, b) => b.value - a.value)
+  const resistances = r.levels.filter(item => item.kind === 'resistance').sort((a, b) => a.value - b.value)
+  const nearestSupport = supports[0] ?? null
+  const nearestResistance = resistances[0] ?? null
+
+  const stance = r.trend.label === '空头排列' || (c.judgement.belowMa20 === true && r.trend.tone === 'warn')
+    ? '偏弱'
+    : r.trend.label === '多头排列' && (r.stage.posPct ?? 0) < 75
+      ? '偏强'
+      : '震荡'
+
+  const place = r.stage.posPct === null ? '区间位置不可算' : `近 ${r.stage.window} 日区间 ${r.stage.posPct}% 位置`
+  const keyLevel = nearestSupport
+    ? `下方看 ${nearestSupport.label} ${nearestSupport.value}`
+    : nearestResistance
+      ? `上方看 ${nearestResistance.label} ${nearestResistance.value}`
+      : '关键价位暂不明确'
+  const conclusion = `${stance}：${place}，${keyLevel}，按${stance === '偏弱' ? '反抽不追、破位看反抽' : stance === '偏强' ? '回踩优先、不追高' : '区间内高抛低吸需谨慎'}对待`
+
+  const top = input.conflicts[0]
+  const why = top
+    ? `${top.topic}——${top.sides.join('；')}。${top.hint}`
+    : `本轮无明显冲突：${r.trend.label}、${r.momentum.rsiLabel}／${r.momentum.macdLabel}、${r.stage.label}方向一致，压低权重的是${r.volume.available ? '短线波动本身' : '量能缺失'}`
+
+  const cycle = c.weekly.available
+    ? (() => {
+        const dayDir = directionOf(r.trend.label)
+        const weekDir = directionOf(c.weekly.trend)
+        if (dayDir !== 'flat' && weekDir !== 'flat' && dayDir !== weekDir) {
+          return `以日线为准：日线${r.trend.label}、周线${c.weekly.trend}，周期相反，短线服从日线，同时下调这波行情的空间预期。`
+        }
+        return `日线与周线同向（日线${r.trend.label}、周线${c.weekly.trend}）。`
+      })()
+    : '周线数据不足（不足 10 周），仅按日线判断。'
+
+  const wrong: string[] = []
+  if (nearestResistance) wrong.push(`收盘站回 ${nearestResistance.label} ${nearestResistance.value} 上方且次日不破`)
+  if (nearestSupport) wrong.push(`收盘跌破 ${nearestSupport.label} ${nearestSupport.value} 且反抽收不回`)
+  const wrongText = wrong.length > 0
+    ? `出现以下任一情况即视为上述判断失效：${wrong.join('；')}。`
+    : '关键价位不足，无法给出可验证的失效条件——先补足日线再说。'
+
+  const notes = r.warnings.length > 0 ? `\n\n（数据说明：${r.warnings.join('；')}）` : ''
 
   return [
-    `结论：${r.name}当前技术面为${r.trend.label}，动量${r.momentum.macdLabel}，${r.volume.available ? `量能${r.volume.label}` : '量能数据缺失'}；日线${r.stage.label}，${weekly}。短线重点看 ${supportText} 能否守住，以及反弹能否重新站回主要均线。`,
+    `结论：${conclusion}。`,
     '',
-    '事实数据：',
-    `- 收盘：${num(r.price)}（${r.asOf}）`,
-    `- MA5/10/20/60/120：${num(r.trend.ma5)} / ${num(c.ma10)} / ${num(r.trend.ma20)} / ${num(r.trend.ma60)} / ${num(c.ma120)}`,
-    `- MACD：DIF ${num(r.momentum.macdDiff, 3)}，DEA ${num(r.momentum.macdDea, 3)}，柱体 ${num(r.momentum.macdHist, 3)}，${r.momentum.macdLabel}`,
-    `- RSI14：${num(r.momentum.rsi14, 1)}，${r.momentum.rsiLabel}（${c.judgement.rsiZone}）`,
-    `- 成交量 / VMA20：${volumeLine}`,
-    `- 近 20/60/120 日区间：高点 ${num(c.ranges.d20.high)} / ${num(c.ranges.d60.high)} / ${num(c.ranges.d120.high)}，低点 ${num(c.ranges.d20.low)} / ${num(c.ranges.d60.low)} / ${num(c.ranges.d120.low)}（收盘价口径）`,
+    `为什么不按另一条看：${why}。`,
     '',
-    '规则判断：',
-    `- 趋势：${r.trend.label}。${r.trend.detail}`,
-    `- 价格阶段：${r.stage.label}。${r.stage.detail}`,
-    `- 位置：${r.stage.posPct === null ? '区间位置不可算' : `区间位置 ${r.stage.posPct}%`}；下方 ${supportText}，上方 ${resistanceText}。`,
-    `- 动量：${r.momentum.detail}`,
-    `- 量能：${r.volume.label}。${r.volume.note}`,
+    `周期谁说了算：${cycle}`,
     '',
-    '关键价位：',
-    `- 支撑：${supportText}`,
-    `- 压力：${resistanceText}`,
-    '',
-    '后续触发：',
-    `- 转强：先收复最近一档压力，再放量站回 MA20/MA60 区域。`,
-    `- 转弱：跌破主要支撑且无法快速收回，尤其伴随放量时，短线结构转弱。`,
-    `- 观察：如果在支撑附近缩量止跌并出现放量阳线，先按反抽修复看；没有站回 MA20 前，不按趋势转强处理。`,
-    '',
-    r.warnings.length > 0 ? `（数据说明：${r.warnings.join('；')}）` : '',
+    `什么情况算我错：${wrongText}`,
+    notes.trim(),
   ].join('\n').trim()
 }

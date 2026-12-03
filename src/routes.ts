@@ -34,7 +34,7 @@ import { describeStatus, probeCredential, readStatus, restartServers, saveCreden
 import { listMasters } from './prompts/masters.ts'
 import { deleteCustomMaster, saveCustomMaster } from './custom-masters.ts'
 import { buildShortReport } from './short.ts'
-import { buildShortContext, buildShortPrompt, fallbackShortText, subjectOf } from './short-ai.ts'
+import { buildShortContext, buildShortPrompt, detectConflicts, fallbackShortText, subjectOf } from './short-ai.ts'
 import { parseInput } from './parse.ts'
 import type { Runtime } from './runtime.ts'
 import type { ShortSubject } from './short-ai.ts'
@@ -417,22 +417,25 @@ async function shortAiOf(
   enabled: boolean,
 ): Promise<ShortAiResult> {
   const started = Date.now()
-  const ruleText = fallbackShortText({ subject, report, context })
+  const conflicts = detectConflicts(report, context)
+  const ruleText = fallbackShortText({ subject, report, context, conflicts })
   if (!enabled) {
     return { ok: false, source: 'rule', text: ruleText, ms: 0, error: '未启用 AI 解读' }
   }
 
-  const key = `${subject.code}:${report.asOf}`
+  // 提示词版本进缓存键：改了提示词/节数，旧缓存自动失效，不必让用户重开宿主。
+  // v3：五节复述 → 四节裁决；并禁止 Markdown 小节标题。
+  const key = `v3:${subject.code}:${report.asOf}`
   const hit = shortAiCache.get(key)
   if (hit && Date.now() - hit.at < SHORT_AI_TTL_MS) return hit.value
 
-  const prompt = buildShortPrompt({ subject, report, context })
+  const prompt = buildShortPrompt({ subject, report, context, conflicts })
   const result = await runtime.llm.chat({
     system: prompt.system,
     user: prompt.user,
     temperature: 0.25,
-    // 推理型模型的思考也吃额度：1600 会把「后续触发」压掉半截，给到 2600 才稳。
-    maxTokens: 2600,
+    // 四节裁决篇幅更短，2200 足够；仍留余量给推理型模型的思考。
+    maxTokens: 2200,
     label: `短线解读 · ${subject.code}`,
   })
   const value: ShortAiResult = result.ok && result.text.trim() !== ''

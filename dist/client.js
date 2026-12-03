@@ -265,6 +265,22 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
 .hl-sig-row:last-child{border-bottom:0}
 .hl-sig-k{min-width:34px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8A929E)}
 .hl-sig-v{font-size:12.5px;line-height:1.6;color:var(--dsw-alias-label-primary,#14161A);font-variant-numeric:tabular-nums}
+/* \u7ED3\u8BBA\u6761\uFF1A\u4E00\u53E5\u8BDD\u88C1\u51B3\u653E\u5728\u4EF7\u683C\u4E0B\u9762\uFF0C\u5C55\u5F00\u624D\u662F\u300C\u4E3A\u4EC0\u4E48\u300D */
+.hl-lead{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--hl-inset);
+  border-left:3px solid var(--hl-run-line)}
+.hl-lead-row{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.hl-lead-tag{font-size:11px;padding:1px 7px;border-radius:999px;flex:0 0 auto;white-space:nowrap;
+  background:rgba(80,110,140,.12);color:var(--hl-run-fg);border:1px solid var(--hl-run-line)}
+.hl-lead-tag.warn{background:var(--hl-warn-bg);color:var(--hl-warn-fg);border-color:var(--hl-warn-line)}
+.hl-lead-text{font-size:13px;line-height:1.65;font-weight:500}
+.hl-lead-toggle{margin-top:6px;padding:0;border:0;background:none;cursor:pointer;
+  font-size:11.5px;color:var(--hl-run-fg);font-family:inherit}
+.hl-lead-toggle:hover{text-decoration:underline}
+.hl-lead-why{margin-top:6px;font-size:12.5px;line-height:1.7;
+  color:var(--dsw-alias-label-secondary,#5A6672)}
+.hl-lead-why p{margin:0 0 4px}
+.hl-lead-why p:last-child{margin-bottom:0}
+.hl-lead-wrong{color:var(--hl-warn-fg)}
 .hl-levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:6px;margin-top:8px}
 .hl-level{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;min-width:0;
   background:var(--hl-inset);border-left:3px solid var(--hl-track);font-size:12px;white-space:nowrap}
@@ -1358,8 +1374,25 @@ function RunItem(props) {
     )
   );
 }
-var AI_SECTIONS = ["\u7ED3\u8BBA", "\u4E8B\u5B9E\u6570\u636E", "\u89C4\u5219\u5224\u65AD", "\u5173\u952E\u4EF7\u4F4D", "\u540E\u7EED\u89E6\u53D1", "\u89C4\u5219\u53E3\u5F84"];
-function renderAiText(text) {
+var AI_SECTIONS = ["\u7ED3\u8BBA", "\u4E3A\u4EC0\u4E48\u4E0D\u6309\u53E6\u4E00\u6761\u770B", "\u5468\u671F\u8C01\u8BF4\u4E86\u7B97", "\u4EC0\u4E48\u60C5\u51B5\u7B97\u6211\u9519"];
+var AI_LEGACY_SECTIONS = ["\u4E8B\u5B9E\u6570\u636E", "\u89C4\u5219\u5224\u65AD", "\u5173\u952E\u4EF7\u4F4D", "\u540E\u7EED\u89E6\u53D1", "\u89C4\u5219\u53E3\u5F84"];
+var AI_RENDER_SECTIONS = AI_SECTIONS.concat(AI_LEGACY_SECTIONS);
+function normalizeAiText(text) {
+  return String(text || "").split("\n").map(function(raw) {
+    var line = String(raw).trim();
+    if (line === "") return "";
+    var stripped = line.replace(/^(?:#{1,6}\s*|[\*_]{2}\s*)/, "");
+    for (var i = 0; i < AI_RENDER_SECTIONS.length; i += 1) {
+      var name2 = AI_RENDER_SECTIONS[i];
+      if (stripped.indexOf(name2) !== 0) continue;
+      var rest = stripped.slice(name2.length).replace(/^[\*_\s]*[:：]?[\s\*_]*/, "");
+      return name2 + "\uFF1A" + rest;
+    }
+    return stripped;
+  }).join("\n");
+}
+function renderAiText(rawText) {
+  var text = normalizeAiText(rawText);
   var blocks = [];
   var list = [];
   var key = 0;
@@ -1375,7 +1408,7 @@ function renderAiText(text) {
       flush();
       return;
     }
-    var isSection = AI_SECTIONS.some(function(name3) {
+    var isSection = AI_RENDER_SECTIONS.some(function(name3) {
       return line.indexOf(name3 + "\uFF1A") === 0 || line === name3 + "\uFF1A";
     });
     if (isSection) {
@@ -1419,13 +1452,81 @@ function AiCard(props) {
     isAi ? null : h(
       "p",
       { className: "hl-card-sub" },
-      (ai.error || "\u5BBF\u4E3B\u6CA1\u6709\u53EF\u7528\u6A21\u578B") + "\u2014\u2014\u4E0B\u9762\u662F\u6309\u540C\u4E00\u6A21\u677F\u7528\u89C4\u5219\u62FC\u7684\uFF0C\u6570\u503C\u4E0E\u4E0A\u9762\u4E00\u81F4\uFF0C\u4E0D\u542B\u63A8\u6D4B\u3002"
+      (ai.error || "\u5BBF\u4E3B\u6CA1\u6709\u53EF\u7528\u6A21\u578B") + "\u2014\u2014\u4E0B\u9762\u662F\u6309\u540C\u4E00\u5957\u56DB\u8282\u53E3\u5F84\u7528\u89C4\u5219\u63A8\u7684\u88C1\u51B3\uFF0C\u4E0D\u542B\u63A8\u6D4B\u3002"
     ),
     ai.truncated ? h("div", { className: "hl-warn-line" }, "\u6A21\u578B\u8F93\u51FA\u88AB\u957F\u5EA6\u4E0A\u9650\u622A\u65AD\uFF0C\u672B\u5C3E\u53EF\u80FD\u4E0D\u5B8C\u6574") : null,
     h("div", { className: "hl-ai-body" }, renderAiText(ai.text))
   );
 }
+function aiSectionText(rawText, name2) {
+  var lines = normalizeAiText(rawText).split("\n");
+  for (var i = 0; i < lines.length; i += 1) {
+    var line = lines[i].trim();
+    if (line.indexOf(name2 + "\uFF1A") === 0) {
+      var rest = line.slice(name2.length + 1).trim();
+      if (rest !== "") return rest;
+      var next = [];
+      for (var j = i + 1; j < lines.length; j += 1) {
+        var item = lines[j].trim();
+        if (item === "") break;
+        next.push(item);
+      }
+      return next.join(" ");
+    }
+    if (line.indexOf(name2 + ":") === 0) {
+      var rest2 = line.slice(name2.length + 1).trim();
+      if (rest2 !== "") return rest2;
+    }
+  }
+  return "";
+}
+function AiLead(props) {
+  var ai = props.ai || {};
+  var isAi = ai.source === "ai";
+  var conclusion = aiSectionText(ai.text, "\u7ED3\u8BBA");
+  if (conclusion === "") return null;
+  var opened = useState(false);
+  var open = opened[0];
+  var setOpen = opened[1];
+  var why = aiSectionText(ai.text, "\u4E3A\u4EC0\u4E48\u4E0D\u6309\u53E6\u4E00\u6761\u770B");
+  var wrong = aiSectionText(ai.text, "\u4EC0\u4E48\u60C5\u51B5\u7B97\u6211\u9519");
+  return h(
+    "div",
+    { className: "hl-lead" },
+    h(
+      "div",
+      { className: "hl-lead-row" },
+      h("span", { className: "hl-lead-tag" + (isAi ? "" : " warn") }, isAi ? "AI \u7ED3\u8BBA" : "\u89C4\u5219\u7ED3\u8BBA"),
+      h("span", { className: "hl-lead-text" }, conclusion)
+    ),
+    why || wrong ? h(
+      "div",
+      null,
+      h("button", {
+        className: "hl-lead-toggle",
+        onClick: function() {
+          setOpen(!open);
+        }
+      }, open ? "\u6536\u8D77" : "\u4E3A\u4EC0\u4E48\u8FD9\u6837\u5224\u65AD \u2192"),
+      open ? h(
+        "div",
+        { className: "hl-lead-why" },
+        why ? h("p", null, why) : null,
+        wrong ? h("p", { className: "hl-lead-wrong" }, "\u5931\u6548\u6761\u4EF6\uFF1A" + wrong) : null
+      ) : null
+    ) : null
+  );
+}
 var TONE_CLASS = { good: "ok", warn: "warn", neutral: "" };
+function momentumTone(m) {
+  if (!m) return "neutral";
+  var rsi = m.rsi14;
+  var macd = String(m.macdLabel || "");
+  if (rsi !== null && rsi >= 70) return "warn";
+  if (macd.indexOf("\u7A7A\u5934") >= 0) return "warn";
+  if (macd.indexOf("\u591A\u5934") >= 0 && (rsi === null || rsi > 45 && rsi < 70)) return "ok";
+  return "neutral";
+}
 function ShortTab(props) {
   var data = props.data;
   var busy = props.busy;
@@ -1518,13 +1619,16 @@ function ShortTab(props) {
         h("span", { className: "hl-mut", style: { marginLeft: "auto", fontSize: 11.5 } }, "\u65E5\u7EBF\u622A\u81F3 " + (data.asOf || "\u2014"))
       ),
       data.priceNote ? h("div", { className: "hl-warn-line" }, data.priceNote) : null,
+      // 结论条：规则卡的四行 badge 是并列的，互相矛盾时不会告诉用户该信谁。
+      // 把裁决过的那一句提到这里，第一屏先给判断，再给证据。
+      data.ai ? h(AiLead, { ai: data.ai }) : null,
       h(
         "div",
         { className: "hl-sig" },
         [
           ["\u8D8B\u52BF", data.trend.label, data.trend.detail, data.trend.tone],
           ["\u4F4D\u7F6E", data.stage.label, data.stage.detail, data.stage.tone],
-          ["\u52A8\u91CF", data.momentum.rsiLabel + " / " + data.momentum.macdLabel, data.momentum.detail, data.momentum.rsi14 !== null && data.momentum.rsi14 >= 70 ? "warn" : "neutral"],
+          ["\u52A8\u91CF", data.momentum.rsiLabel + " / " + data.momentum.macdLabel, data.momentum.detail, momentumTone(data.momentum)],
           ["\u91CF\u80FD", data.volume.label, data.volume.note, data.volume.available ? "neutral" : "warn"]
         ].map(function(row) {
           return h(

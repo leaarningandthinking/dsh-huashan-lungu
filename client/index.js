@@ -260,6 +260,22 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
 .hl-sig-row:last-child{border-bottom:0}
 .hl-sig-k{min-width:34px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8A929E)}
 .hl-sig-v{font-size:12.5px;line-height:1.6;color:var(--dsw-alias-label-primary,#14161A);font-variant-numeric:tabular-nums}
+/* 结论条：一句话裁决放在价格下面，展开才是「为什么」 */
+.hl-lead{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--hl-inset);
+  border-left:3px solid var(--hl-run-line)}
+.hl-lead-row{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.hl-lead-tag{font-size:11px;padding:1px 7px;border-radius:999px;flex:0 0 auto;white-space:nowrap;
+  background:rgba(80,110,140,.12);color:var(--hl-run-fg);border:1px solid var(--hl-run-line)}
+.hl-lead-tag.warn{background:var(--hl-warn-bg);color:var(--hl-warn-fg);border-color:var(--hl-warn-line)}
+.hl-lead-text{font-size:13px;line-height:1.65;font-weight:500}
+.hl-lead-toggle{margin-top:6px;padding:0;border:0;background:none;cursor:pointer;
+  font-size:11.5px;color:var(--hl-run-fg);font-family:inherit}
+.hl-lead-toggle:hover{text-decoration:underline}
+.hl-lead-why{margin-top:6px;font-size:12.5px;line-height:1.7;
+  color:var(--dsw-alias-label-secondary,#5A6672)}
+.hl-lead-why p{margin:0 0 4px}
+.hl-lead-why p:last-child{margin-bottom:0}
+.hl-lead-wrong{color:var(--hl-warn-fg)}
 .hl-levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:6px;margin-top:8px}
 .hl-level{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;min-width:0;
   background:var(--hl-inset);border-left:3px solid var(--hl-track);font-size:12px;white-space:nowrap}
@@ -1389,13 +1405,43 @@ function RunItem(props) {
 /**
  * AI 解读卡片。
  *
- * 文本来自模型的固定模板（结论 / 事实数据 / 规则判断 / 关键价位 / 后续触发），
+ * 文本来自模型的固定模板（结论 / 为什么不按另一条看 / 周期谁说了算 / 什么情况算我错），
  * 这里只做轻排版：把 `xx：` 开头的行提成小标题，`- ` 开头的行排成列表。
  * 不做 markdown 解析器——模板是我们自己定的，多引入一层解析只会多一种出错方式。
  */
-var AI_SECTIONS = ['结论', '事实数据', '规则判断', '关键价位', '后续触发', '规则口径']
+var AI_SECTIONS = ['结论', '为什么不按另一条看', '周期谁说了算', '什么情况算我错']
+// 旧版本存下来的解读是五节复述，任务里回看时仍要能提标题，否则整段落成一坨纯文本。
+var AI_LEGACY_SECTIONS = ['事实数据', '规则判断', '关键价位', '后续触发', '规则口径']
+var AI_RENDER_SECTIONS = AI_SECTIONS.concat(AI_LEGACY_SECTIONS)
 
-function renderAiText(text) {
+/**
+ * 小节标题归一化。
+ *
+ * 提示词已经禁止 Markdown，但模型仍可能写成 `**结论**`、`## 结论`、`结论:`。
+ * 一旦格式漂了，分节识别整段失效——标题渲染不出来、结论条也取不到，
+ * 用户看到的就是一坨没有结构的文字。这里在解析前先统一成「名称：正文」，
+ * 让排版层只面对一种格式。
+ */
+function normalizeAiText(text) {
+  return String(text || '')
+    .split('\n')
+    .map(function (raw) {
+      var line = String(raw).trim()
+      if (line === '') return ''
+      var stripped = line.replace(/^(?:#{1,6}\s*|[\*_]{2}\s*)/, '')
+      for (var i = 0; i < AI_RENDER_SECTIONS.length; i += 1) {
+        var name = AI_RENDER_SECTIONS[i]
+        if (stripped.indexOf(name) !== 0) continue
+        var rest = stripped.slice(name.length).replace(/^[\*_\s]*[:：]?[\s\*_]*/, '')
+        return name + '：' + rest
+      }
+      return stripped
+    })
+    .join('\n')
+}
+
+function renderAiText(rawText) {
+  var text = normalizeAiText(rawText)
   var blocks = []
   var list = []
   var key = 0
@@ -1408,7 +1454,7 @@ function renderAiText(text) {
   String(text || '').split('\n').forEach(function (raw) {
     var line = raw.trim()
     if (line === '') { flush(); return }
-    var isSection = AI_SECTIONS.some(function (name) {
+    var isSection = AI_RENDER_SECTIONS.some(function (name) {
       return line.indexOf(name + '：') === 0 || line === name + '：'
     })
     if (isSection) {
@@ -1447,15 +1493,94 @@ function AiCard(props) {
       ai.ms ? h('span', { className: 'hl-mut', style: { marginLeft: 'auto', fontSize: 11.5 } }, '耗时 ' + Math.round(ai.ms / 1000) + ' 秒') : null,
     ),
     isAi ? null : h('p', { className: 'hl-card-sub' },
-      (ai.error || '宿主没有可用模型') + '——下面是按同一模板用规则拼的，数值与上面一致，不含推测。'),
+      (ai.error || '宿主没有可用模型') + '——下面是按同一套四节口径用规则推的裁决，不含推测。'),
     ai.truncated ? h('div', { className: 'hl-warn-line' }, '模型输出被长度上限截断，末尾可能不完整') : null,
     h('div', { className: 'hl-ai-body' }, renderAiText(ai.text)),
+  )
+}
+
+/** 取某一节的正文：支持「结论：内容」同行，也支持正文另起一行。 */
+function aiSectionText(rawText, name) {
+  var lines = normalizeAiText(rawText).split('\n')
+  for (var i = 0; i < lines.length; i += 1) {
+    var line = lines[i].trim()
+    if (line.indexOf(name + '：') === 0) {
+      var rest = line.slice(name.length + 1).trim()
+      if (rest !== '') return rest
+      var next = []
+      for (var j = i + 1; j < lines.length; j += 1) {
+        var item = lines[j].trim()
+        if (item === '') break
+        next.push(item)
+      }
+      return next.join(' ')
+    }
+    if (line.indexOf(name + ':') === 0) {
+      var rest2 = line.slice(name.length + 1).trim()
+      if (rest2 !== '') return rest2
+    }
+  }
+  return ''
+}
+
+/**
+ * 结论条。
+ *
+ * 为什么要有：规则卡四行 badge 是并列的，互相打架时（位置显示绿、趋势显示红）用户不知道该信谁。
+ * 把裁决过的那一句提到价格下面，让「现在该按什么假设看」在第一屏就能读到；
+ * 「为什么」默认收起——想看推理的人点开，不想看的人不必滚过三段解释。
+ */
+function AiLead(props) {
+  var ai = props.ai || {}
+  var isAi = ai.source === 'ai'
+  var conclusion = aiSectionText(ai.text, '结论')
+  if (conclusion === '') return null
+  var opened = useState(false)
+  var open = opened[0]
+  var setOpen = opened[1]
+  var why = aiSectionText(ai.text, '为什么不按另一条看')
+  var wrong = aiSectionText(ai.text, '什么情况算我错')
+  return h('div', { className: 'hl-lead' },
+    h('div', { className: 'hl-lead-row' },
+      h('span', { className: 'hl-lead-tag' + (isAi ? '' : ' warn') }, isAi ? 'AI 结论' : '规则结论'),
+      h('span', { className: 'hl-lead-text' }, conclusion),
+    ),
+    (why || wrong)
+      ? h('div', null,
+          h('button', {
+            className: 'hl-lead-toggle',
+            onClick: function () { setOpen(!open) },
+          }, open ? '收起' : '为什么这样判断 →'),
+          open
+            ? h('div', { className: 'hl-lead-why' },
+                why ? h('p', null, why) : null,
+                wrong ? h('p', { className: 'hl-lead-wrong' }, '失效条件：' + wrong) : null,
+              )
+            : null,
+        )
+      : null,
   )
 }
 
 /* ── 短线 tab ─────────────────────────────────────────────────────────── */
 
 var TONE_CLASS = { good: 'ok', warn: 'warn', neutral: '' }
+
+/**
+ * 动量行的底色。
+ *
+ * 原来只看 RSI 是否 ≥70，于是「MACD 空头动能」这种明显偏空的判断被涂成了中性灰——
+ * 规则卡自己给了个误导色。改成两项一起看：任一偏空就 warn，两项都偏多才 ok。
+ */
+function momentumTone(m) {
+  if (!m) return 'neutral'
+  var rsi = m.rsi14
+  var macd = String(m.macdLabel || '')
+  if (rsi !== null && rsi >= 70) return 'warn'
+  if (macd.indexOf('空头') >= 0) return 'warn'
+  if (macd.indexOf('多头') >= 0 && (rsi === null || (rsi > 45 && rsi < 70))) return 'ok'
+  return 'neutral'
+}
 
 function ShortTab(props) {
   var data = props.data
@@ -1523,10 +1648,14 @@ function ShortTab(props) {
           ),
           data.priceNote ? h('div', { className: 'hl-warn-line' }, data.priceNote) : null,
 
+          // 结论条：规则卡的四行 badge 是并列的，互相矛盾时不会告诉用户该信谁。
+          // 把裁决过的那一句提到这里，第一屏先给判断，再给证据。
+          data.ai ? h(AiLead, { ai: data.ai }) : null,
+
           h('div', { className: 'hl-sig' },
             [['趋势', data.trend.label, data.trend.detail, data.trend.tone],
               ['位置', data.stage.label, data.stage.detail, data.stage.tone],
-              ['动量', data.momentum.rsiLabel + ' / ' + data.momentum.macdLabel, data.momentum.detail, data.momentum.rsi14 !== null && data.momentum.rsi14 >= 70 ? 'warn' : 'neutral'],
+              ['动量', data.momentum.rsiLabel + ' / ' + data.momentum.macdLabel, data.momentum.detail, momentumTone(data.momentum)],
               ['量能', data.volume.label, data.volume.note, data.volume.available ? 'neutral' : 'warn']].map(function (row) {
               return h('div', { key: 'sig-' + row[0], className: 'hl-sig-row' },
                 h('span', { className: 'hl-sig-k' }, row[0]),
