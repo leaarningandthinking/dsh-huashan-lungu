@@ -15,9 +15,18 @@ import type { Runtime } from './runtime.ts'
 
 export const SECTION_NAME = 'huashan-lungu:guide'
 
+/**
+ * 段的正文键是 `text`，不是 `content`。
+ *
+ * 曾经写成 `content`：section() 不校验额外键，于是这段「注册成功、正文 undefined」
+ * 静默躺进了提示层，直到 agent 组装提示词时 `text.indexOf` 直接抛
+ * `Cannot read properties of undefined (reading 'indexOf')` ——
+ * 每个会话的第一轮都失败，而插件自己一切正常。契约测试只断言了段名，
+ * 所以也没拦住。正文键写错，只有在真跑一轮时才会现形。
+ */
 interface SystemPromptLike {
-  section?(input: { name: string; order: number; content: string }): unknown
-  addSection?(input: { name: string; order: number; content: string }): unknown
+  section?(input: { name: string; order: number; text: string }): unknown
+  addSection?(input: { name: string; order: number; text: string }): unknown
 }
 
 export function mountPrompt(ctx: Context, runtime: Runtime): void {
@@ -40,7 +49,7 @@ function install(ctx: Context, runtime: Runtime): boolean {
 
   const content = buildSection(runtime)
   try {
-    push.call(systemPrompt, { name: SECTION_NAME, order: 880, content })
+    push.call(systemPrompt, { name: SECTION_NAME, order: 880, text: content })
     return true
   } catch {
     return false

@@ -96,6 +96,13 @@ await check('systemPrompt 分区被真实子系统接受', async () => {
   const prompt = app.systemPrompt
   const sections = prompt.sections.map(item => item.name)
   assert.ok(sections.includes('huashan-lungu:guide'), `分区未注入，实际 ${sections.join(',')}`)
+
+  // 只断言段名不够：正文键写错（content 而不是 text）时，段照样注册成功，
+  // 正文却是 undefined，真跑一轮会在 dsh-system-prompt 的 interpolate 里抛
+  // "Cannot read properties of undefined (reading 'indexOf')"。
+  const guide = prompt.sections.find(item => item.name === 'huashan-lungu:guide')
+  assert.equal(typeof guide.text, 'string', `分区正文必须是 text 字符串，实际 ${typeof guide.text}`)
+  assert.ok(guide.text.length > 0, '分区正文不能为空')
 })
 
 /**

@@ -1,6 +1,6 @@
 {
   "name": "dsh-huashan-lungu",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "华山论股 · 把多 Agent 投研流程接进 DeepSeek Harness：四位分析师并行 → 研究经理 → 大师圆桌 → 双派风控 → 投资经理决策，数据源支持东财直连与自有 MCP，侧栏一块看板出完整报告",
   "type": "module",
   "keywords": [

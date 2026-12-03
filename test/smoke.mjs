@@ -99,7 +99,9 @@ await check('四个工具定义形状正确（register 要求 output.render）',
 })
 
 await check('提示词注入被调用（systemPrompt 分区）', () => {
-  const content = sections.map(item => item.content || '').join('\n')
+  // 正文在 `text`。老版本写成 `content`：段注册成功但正文是 undefined，
+  // 真跑一轮会在 renderPrompt 里炸。这里读 text，读不到才算「没注入」。
+  const content = sections.map(item => item.text || '').join('\n')
   if (content === '') {
     // 精简 profile 里 systemPrompt 可能不存在，此时应订阅而不是静默丢弃
     assert.ok(promptCalls.some(deps => deps.includes('systemPrompt')), '应通过 inject 订阅 systemPrompt')
