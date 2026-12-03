@@ -17,7 +17,11 @@ var PANEL_ID = 'huashan-lungu'
 //   0) connection.fetch 挂出来的 /api/dsh-huashan-lungu
 //   1) webServer 前缀挂出来的 /hl/api/dsh-huashan-lungu
 // 首次调用失败（404 / 返回 HTML / 网络错）就永久切到第二条，后续不再重试第一条。
-var BASES = ['api/dsh-huashan-lungu', 'hl/api/dsh-huashan-lungu']
+//
+// 必须带前导斜杠：宿主新版会在 index.html 里注入 <base>（面板可能挂在 /peer/xxx/
+// 这类子路径下），相对路径会被解析成 /peer/xxx/api/...，落到 SPA 回落拿到 HTML，
+// 表现就是「接口未挂载」。这两个前缀都是根相对的，写死绝对路径反而稳。
+var BASES = ['/api/dsh-huashan-lungu', '/hl/api/dsh-huashan-lungu']
 var baseIndex = 0
 
 var h = import_react.createElement
@@ -559,7 +563,9 @@ function request(base, path, opts) {
       } catch (e) {
         // 不是 JSON：说明这条通道根本没挂上（多半返回了前端的 index.html），
         // 交给上层切换通道，而不是把这坨 HTML 当错误弹给用户。
-        var error = new Error('接口未挂载（' + (opts.method || 'GET') + ' ' + path + ' 返回的不是 JSON，多半拿到了前端的 index.html）')
+        // 把真实地址和响应开头带上：不同失败（401 纯文本 / SPA 的 HTML / 代理页）
+        // 只看「不是 JSON」是分不出来的。
+        var error = new Error('接口未挂载（' + (opts.method || 'GET') + ' ' + base + path + ' 返回的不是 JSON：' + String(text).replace(/\s+/g, ' ').slice(0, 80) + '）')
         error.retryOtherBase = true
         throw error
       }

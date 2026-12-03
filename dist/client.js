@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
 // client/index.js
 var import_react = require("react");
 var PANEL_ID = "huashan-lungu";
-var BASES = ["api/dsh-huashan-lungu", "hl/api/dsh-huashan-lungu"];
+var BASES = ["/api/dsh-huashan-lungu", "/hl/api/dsh-huashan-lungu"];
 var baseIndex = 0;
 var h = import_react.createElement;
 var useState = import_react.useState;
@@ -549,7 +549,7 @@ function request(base, path, opts) {
       try {
         json = JSON.parse(text);
       } catch (e) {
-        var error = new Error("\u63A5\u53E3\u672A\u6302\u8F7D\uFF08" + (opts.method || "GET") + " " + path + " \u8FD4\u56DE\u7684\u4E0D\u662F JSON\uFF0C\u591A\u534A\u62FF\u5230\u4E86\u524D\u7AEF\u7684 index.html\uFF09");
+        var error = new Error("\u63A5\u53E3\u672A\u6302\u8F7D\uFF08" + (opts.method || "GET") + " " + base + path + " \u8FD4\u56DE\u7684\u4E0D\u662F JSON\uFF1A" + String(text).replace(/\s+/g, " ").slice(0, 80) + "\uFF09");
         error.retryOtherBase = true;
         throw error;
       }

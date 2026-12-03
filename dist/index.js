@@ -22,7 +22,7 @@ function install(ctx, runtime) {
   if (typeof push !== "function") return false;
   const content = buildSection(runtime);
   try {
-    push.call(systemPrompt, { name: SECTION_NAME, order: 880, content });
+    push.call(systemPrompt, { name: SECTION_NAME, order: 880, text: content });
     return true;
   } catch {
     return false;
