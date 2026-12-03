@@ -67,8 +67,8 @@ function cleanValue(raw) {
   if (typeof raw !== "string") return "";
   return raw.replace(/^\uFEFF/, "").replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/[\r\n\t]+/g, " ").trim();
 }
-function extractJson(text3) {
-  let body = cleanValue(text3) === "" ? text3 : text3;
+function extractJson(text4) {
+  let body = cleanValue(text4) === "" ? text4 : text4;
   body = body.replace(/^\uFEFF/, "");
   body = body.replace(/[\u201C\u201D\uFF02]/g, '"').replace(/[\u2018\u2019]/g, "'");
   if (body.trim().startsWith("{") || body.trim().startsWith("[")) return body.trim();
@@ -108,10 +108,10 @@ function safeName(raw, index) {
   const cleaned = cleanValue(raw).replace(/[^A-Za-z0-9_-]/g, "-").replace(/-+/g, "-").slice(0, 32);
   return cleaned === "" ? `mcp-${index + 1}` : cleaned;
 }
-function parseMcpConfig(text3) {
+function parseMcpConfig(text4) {
   const warnings = [];
   const servers = [];
-  const json = extractJson(text3);
+  const json = extractJson(text4);
   if (json === "") return { servers, warnings: ["\u6CA1\u6709\u8BFB\u5230\u5185\u5BB9"] };
   let parsed;
   try {
@@ -495,6 +495,18 @@ var Store = class {
   async writeSettings(value) {
     await this.writeJson(join(this.root, "settings.json"), value);
   }
+  /**
+   * 最近诊股的入口列表（recent.json）。
+   *
+   * 与 runs/ 分开：runs/ 是成果，这是入口。清空它不该影响任何一份报告，
+   * 所以不塞进 settings，也不从 runs 推导——推导漏掉「只看规则」那一次。
+   */
+  async readRecent() {
+    return this.readJson(join(this.root, "recent.json"));
+  }
+  async writeRecent(value) {
+    await this.writeJson(join(this.root, "recent.json"), value);
+  }
   async readRun(id) {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
     return this.readJson(join(this.runsDir, `${id}.json`));
@@ -802,8 +814,8 @@ function cleanList(value, limit, max) {
   if (!Array.isArray(value)) return [];
   const out = [];
   for (const item of value) {
-    const text3 = clean(item, limit);
-    if (text3 !== "" && !out.includes(text3)) out.push(text3);
+    const text4 = clean(item, limit);
+    if (text4 !== "" && !out.includes(text4)) out.push(text4);
     if (out.length >= max) break;
   }
   return out;
@@ -1538,8 +1550,8 @@ function exchangeOf(code) {
 function isValidCode(code) {
   return CODE_RE.test(code) && exchangeOf(code) !== null;
 }
-function findCode(text3) {
-  const matches = text3.match(/(?:^|[^\d])(\d{6})(?:[^\d]|$)/g);
+function findCode(text4) {
+  const matches = text4.match(/(?:^|[^\d])(\d{6})(?:[^\d]|$)/g);
   if (!matches) return null;
   for (const raw of matches) {
     const code = raw.replace(/\D/g, "");
@@ -1549,9 +1561,9 @@ function findCode(text3) {
 }
 function parseInput(raw) {
   const warnings = [];
-  const text3 = raw.replace(/\r/g, "").trim();
-  if (text3 === "") return { mode: "single", holdings: [], warnings: ["\u8BF7\u8F93\u5165\u80A1\u7968\u4EE3\u7801\u6216\u6301\u4ED3"] };
-  const lines = text3.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  const text4 = raw.replace(/\r/g, "").trim();
+  if (text4 === "") return { mode: "single", holdings: [], warnings: ["\u8BF7\u8F93\u5165\u80A1\u7968\u4EE3\u7801\u6216\u6301\u4ED3"] };
+  const lines = text4.split("\n").map((line) => line.trim()).filter((line) => line !== "");
   const holdings = [];
   const seen = /* @__PURE__ */ new Set();
   const parseLine = (line) => {
@@ -1618,6 +1630,106 @@ var MODE_LABEL = {
   portfolio: "\u6301\u4ED3\u8BCA\u65AD"
 };
 
+// src/recent.ts
+var RECENT_LIMIT = 12;
+var queues = /* @__PURE__ */ new Map();
+function withLock(key, task) {
+  const previous = queues.get(key) ?? Promise.resolve();
+  const next = previous.catch(() => {
+  }).then(task);
+  queues.set(key, next.catch(() => {
+  }));
+  return next;
+}
+function text2(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+function num(value) {
+  return typeof value === "number" && isFinite(value) ? value : null;
+}
+function kindList(value) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const item of value) {
+    if ((item === "short" || item === "roundtable") && out.indexOf(item) < 0) out.push(item);
+  }
+  return out;
+}
+function normalize(file) {
+  if (!file || !Array.isArray(file.items)) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const raw of file.items) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw;
+    const code = text2(item.code);
+    if (!/^\d{6}$/.test(code) || seen.has(code)) continue;
+    seen.add(code);
+    const name2 = text2(item.name);
+    out.push({
+      code,
+      // 名称未知就留空：前端只显示代码，不把代码当名字显示两遍。
+      name: name2 === code ? "" : name2,
+      at: text2(item.at) || (/* @__PURE__ */ new Date(0)).toISOString(),
+      kinds: kindList(item.kinds),
+      price: num(item.price),
+      changePct: num(item.changePct),
+      asOf: text2(item.asOf)
+    });
+  }
+  return out.slice(0, RECENT_LIMIT);
+}
+function sortByAt(items) {
+  return items.slice().sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
+}
+async function listRecent(store, limit = RECENT_LIMIT) {
+  const file = await store.readRecent();
+  return normalize(file).slice(0, Math.max(1, limit));
+}
+async function touchRecent(store, incoming) {
+  return withLock(store.root, async () => {
+    const current = normalize(await store.readRecent());
+    const byCode = /* @__PURE__ */ new Map();
+    for (const item of current) byCode.set(item.code, item);
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    for (const raw of incoming) {
+      const code = text2(raw.code);
+      if (!/^\d{6}$/.test(code)) continue;
+      const prev = byCode.get(code);
+      const kinds = new Set(prev?.kinds ?? []);
+      for (const kind of raw.kinds ?? []) {
+        if (kind === "short" || kind === "roundtable") kinds.add(kind);
+      }
+      const name2 = text2(raw.name);
+      byCode.set(code, {
+        code,
+        name: name2 !== "" && name2 !== code ? name2 : prev?.name ?? "",
+        at: now,
+        kinds: [...kinds],
+        price: num(raw.price) ?? prev?.price ?? null,
+        changePct: num(raw.changePct) ?? prev?.changePct ?? null,
+        asOf: text2(raw.asOf) || prev?.asOf || ""
+      });
+    }
+    const items = sortByAt([...byCode.values()]).slice(0, RECENT_LIMIT);
+    await store.writeRecent({ version: 1, items });
+    return items;
+  });
+}
+async function removeRecent(store, code) {
+  return withLock(store.root, async () => {
+    const current = normalize(await store.readRecent());
+    const items = current.filter((item) => item.code !== code);
+    await store.writeRecent({ version: 1, items });
+    return items;
+  });
+}
+async function clearRecent(store) {
+  return withLock(store.root, async () => {
+    await store.writeRecent({ version: 1, items: [] });
+  });
+}
+
 // src/routes.ts
 var BASE = "/api/dsh-huashan-lungu";
 var WS_BASE = "/hl/api";
@@ -1635,9 +1747,9 @@ function fail(error, status = 500) {
 }
 async function readBody(request2) {
   try {
-    const text3 = await request2.text();
-    if (text3.trim() === "") return {};
-    const parsed = JSON.parse(text3);
+    const text4 = await request2.text();
+    if (text4.trim() === "") return {};
+    const parsed = JSON.parse(text4);
     return typeof parsed === "object" && parsed !== null ? parsed : {};
   } catch {
     return {};
@@ -1963,6 +2075,12 @@ function buildRoutes(runtime) {
             return bad(`\u4E00\u6B21\u6700\u591A 10 \u53EA\uFF0C\u5F53\u524D ${parsed.holdings.length} \u53EA`);
           }
           const run = runtime.pipeline.start({ ...parsed, raw: input }, masters);
+          await touchRecent(runtime.store, parsed.holdings.map((h) => ({
+            code: h.code,
+            name: h.name !== h.code ? h.name : "",
+            kinds: ["roundtable"]
+          }))).catch(() => {
+          });
           return ok({ runId: run.id, mode: run.mode, holdings: run.holdings, warnings: run.warnings });
         } catch (error) {
           return fail(error);
@@ -2013,6 +2131,40 @@ function buildRoutes(runtime) {
       }
     },
     {
+      // 最近诊股：读列表。故意不返回报告——这里只是入口，完整成果在 /runs。
+      path: `${BASE}/recent`,
+      methods: ["GET"],
+      requestBody: "buffered",
+      fetch: async () => {
+        try {
+          return ok({ items: await listRecent(runtime.store) });
+        } catch (error) {
+          return fail(error);
+        }
+      }
+    },
+    {
+      // 同路径的写操作：{ remove: '000786' } 删一条，{ clear: true } 清空。
+      // 与 GET 同路径，collapseRoutes 会并成一条，宿主不接受同路径注册两次。
+      path: `${BASE}/recent`,
+      methods: ["POST"],
+      requestBody: "buffered",
+      fetch: async (request2) => {
+        try {
+          const payload = await readBody(request2);
+          if (payload.clear === true) {
+            await clearRecent(runtime.store);
+            return ok({ items: [] });
+          }
+          const code = typeof payload.remove === "string" ? payload.remove.trim() : "";
+          if (!/^\d{6}$/.test(code)) return bad("\u9700\u8981 clear=true \u6216 remove=<6 \u4F4D\u4EE3\u7801>");
+          return ok({ items: await removeRecent(runtime.store, code) });
+        } catch (error) {
+          return fail(error);
+        }
+      }
+    },
+    {
       path: `${BASE}/quote`,
       methods: ["GET"],
       requestBody: "buffered",
@@ -2042,6 +2194,15 @@ function buildRoutes(runtime) {
           const withAi = query(request2, "ai") !== "0";
           const ai = await shortAiOf(runtime, subjectOf(data), report, context, withAi);
           const runId = withAi ? await recordShortRun(runtime, report, ai) : null;
+          await touchRecent(runtime.store, [{
+            code: report.code,
+            name: report.name,
+            kinds: ["short"],
+            price: report.price,
+            changePct: report.changePct,
+            asOf: report.asOf
+          }]).catch(() => {
+          });
           return ok({ ...report, ai, runId });
         } catch (error) {
           return fail(error);
@@ -2189,8 +2350,8 @@ function buildRoutes(runtime) {
       fetch: async (request2) => {
         try {
           const payload = await readBody(request2);
-          const text3 = typeof payload.text === "string" ? payload.text : "";
-          const result = parseMcpConfig(text3);
+          const text4 = typeof payload.text === "string" ? payload.text : "";
+          const result = parseMcpConfig(text4);
           if (result.servers.length === 0) {
             return ok({ imported: 0, servers: [], warnings: result.warnings.length > 0 ? result.warnings : ["\u6CA1\u6709\u53EF\u5BFC\u5165\u7684\u670D\u52A1"] });
           }
@@ -2449,7 +2610,7 @@ function dateOf(value) {
   if (typeof value === "string" && value !== "") return value.slice(0, 10);
   return "";
 }
-function num(value) {
+function num2(value) {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value === "string" && value.trim() !== "" && value !== "--") {
     const parsed = Number(value);
@@ -2457,7 +2618,7 @@ function num(value) {
   }
   return null;
 }
-function text2(value) {
+function text3(value) {
   return typeof value === "string" ? value : "";
 }
 function rowsOf(data) {
@@ -2534,10 +2695,10 @@ var CxProvider = class {
     const bars = rowsOf(historyRaw);
     if (!info && bars.length === 0) return null;
     const last = bars[bars.length - 1] ?? {};
-    const price2 = num(last.closePrice) ?? num(last.currentPrice);
-    const prevClose = num(last.preClose);
-    const changePct = price2 === null ? null : num(last.changePriceRate) === null ? null : num(last.changePriceRate) * 100;
-    const name2 = text2(info?.abbrName) || text2(last.stockName);
+    const price2 = num2(last.closePrice) ?? num2(last.currentPrice);
+    const prevClose = num2(last.preClose);
+    const changePct = price2 === null ? null : num2(last.changePriceRate) === null ? null : num2(last.changePriceRate) * 100;
+    const name2 = text3(info?.abbrName) || text3(last.stockName);
     if (name2 === "" && price2 === null) return null;
     const note = price2 === null ? "\u8D22\u4FE1\u672A\u8FD4\u56DE\u5F53\u65E5\u6536\u76D8\u4EF7\uFF08\u53EF\u80FD\u505C\u724C\uFF09" : void 0;
     return {
@@ -2545,16 +2706,16 @@ var CxProvider = class {
       name: name2,
       price: price2,
       changePct,
-      open: num(last.openPrice),
-      high: num(last.maxPrice),
-      low: num(last.minPrice),
+      open: num2(last.openPrice),
+      high: num2(last.maxPrice),
+      low: num2(last.minPrice),
       prevClose,
       // 财信行情详情不含换手率。
       turnover: null,
-      pe: num(info?.pe),
-      pb: num(info?.pb),
-      marketCap: num(info?.totalMV),
-      industry: text2(info?.industry) === "" ? null : text2(info?.industry),
+      pe: num2(info?.pe),
+      pb: num2(info?.pb),
+      marketCap: num2(info?.totalMV),
+      industry: text3(info?.industry) === "" ? null : text3(info?.industry),
       priceNote: note,
       fetchedAt: (/* @__PURE__ */ new Date()).toISOString(),
       source: "cx"
@@ -2570,14 +2731,14 @@ var CxProvider = class {
     const out = [];
     for (const row of rows) {
       const date = dateOf(row.tradingDate);
-      const close = num(row.closePrice) ?? num(row.currentPrice);
+      const close = num2(row.closePrice) ?? num2(row.currentPrice);
       if (date === "" || close === null) continue;
       out.push({
         date,
-        open: num(row.openPrice),
+        open: num2(row.openPrice),
         close,
-        high: num(row.maxPrice),
-        low: num(row.minPrice),
+        high: num2(row.maxPrice),
+        low: num2(row.minPrice),
         volume: null
       });
     }
@@ -2614,8 +2775,8 @@ var CxProvider = class {
     const revenueByPeriod = /* @__PURE__ */ new Map();
     const profitByPeriod = /* @__PURE__ */ new Map();
     for (const { row, period } of periods) {
-      revenueByPeriod.set(period, num(row.operatingReenue) ?? num(row.operatingRevenue));
-      profitByPeriod.set(period, num(row.npFromParentCompanyOwners) ?? num(row.mainIndexNetProfit));
+      revenueByPeriod.set(period, num2(row.operatingReenue) ?? num2(row.operatingRevenue));
+      profitByPeriod.set(period, num2(row.npFromParentCompanyOwners) ?? num2(row.mainIndexNetProfit));
     }
     const out = [];
     for (const { row, period } of periods.slice(0, 8)) {
@@ -2626,7 +2787,7 @@ var CxProvider = class {
       const profit = profitByPeriod.get(period) ?? null;
       const prevRevenue = prev === void 0 ? null : revenueByPeriod.get(prev) ?? null;
       const prevProfit = prev === void 0 ? null : profitByPeriod.get(prev) ?? null;
-      const quarter = num(row.quarter);
+      const quarter = num2(row.quarter);
       out.push({
         period,
         periodName: quarter === null ? period : `${period.slice(0, 4)}${quarter === 4 ? "\u5E74\u62A5" : `Q${quarter}`}`,
@@ -2634,16 +2795,16 @@ var CxProvider = class {
         revenueYoy: yoy(revenue, prevRevenue),
         netProfit: profit,
         netProfitYoy: yoy(profit, prevProfit),
-        roe: num(row.roeWeightedRate),
-        grossMargin: num(row.grossIncomeRatio),
-        netMargin: num(row.netProfitRatio),
-        debtRatio: num(row.debtAssetsRatio),
-        ocf: num(cash?.netOperateCashFlow) ?? num(row.netOperateCashFlow),
-        cashFromSales: num(cash?.goodsSaleServiceRenderCash) ?? num(row.goodsSaleServiceRenderCash),
-        eps: num(row.basicEPS),
-        bps: num(row.netAssetPS),
-        totalAssets: num(balance?.totalAssets),
-        totalLiabilities: num(balance?.totalLiability)
+        roe: num2(row.roeWeightedRate),
+        grossMargin: num2(row.grossIncomeRatio),
+        netMargin: num2(row.netProfitRatio),
+        debtRatio: num2(row.debtAssetsRatio),
+        ocf: num2(cash?.netOperateCashFlow) ?? num2(row.netOperateCashFlow),
+        cashFromSales: num2(cash?.goodsSaleServiceRenderCash) ?? num2(row.goodsSaleServiceRenderCash),
+        eps: num2(row.basicEPS),
+        bps: num2(row.netAssetPS),
+        totalAssets: num2(balance?.totalAssets),
+        totalLiabilities: num2(balance?.totalLiability)
       });
     }
     return out;
@@ -2659,8 +2820,8 @@ var CxProvider = class {
     const net = (group) => {
       const row = group;
       if (!row) return 0;
-      const inflow = num(row.turnover_in);
-      const outflow = num(row.turnover_out);
+      const inflow = num2(row.turnover_in);
+      const outflow = num2(row.turnover_out);
       if (inflow === null || outflow === null) return 0;
       return inflow - outflow;
     };
@@ -2689,15 +2850,15 @@ var CxProvider = class {
     const seen = /* @__PURE__ */ new Set();
     const out = [];
     for (const row of [...results[0], ...results[1]]) {
-      const title = text2(row.title).trim();
+      const title = text3(row.title).trim();
       if (title === "" || seen.has(title)) continue;
       seen.add(title);
       out.push({
         date: dateOf(row.infoPubDate) || dateOf(row.modifyTime),
         title,
-        content: text2(row.summary) || text2(row.content),
-        media: text2(row.media),
-        url: text2(row.h5JumpUrl),
+        content: text3(row.summary) || text3(row.content),
+        media: text3(row.media),
+        url: text3(row.h5JumpUrl),
         marketSignal: false
       });
       if (out.length >= limit) break;
@@ -2733,8 +2894,8 @@ var MARKET_SIGNAL_KEYWORDS = [
   "\u6536\u76D8",
   "\u6362\u624B\u7387"
 ];
-function isMarketSignal(text3) {
-  return MARKET_SIGNAL_KEYWORDS.some((keyword) => text3.includes(keyword));
+function isMarketSignal(text4) {
+  return MARKET_SIGNAL_KEYWORDS.some((keyword) => text4.includes(keyword));
 }
 function secid(code) {
   const head = code[0];
@@ -2772,7 +2933,7 @@ function price(value) {
   if (!Number.isFinite(n) || n === 0) return null;
   return n / 100;
 }
-function num2(value) {
+function num3(value) {
   const n = typeof value === "number" ? value : Number(value);
   return Number.isFinite(n) ? n : null;
 }
@@ -2810,7 +2971,7 @@ var EmProvider = class {
       turnover: price(row.f168),
       pe: price(row.f162),
       pb: price(row.f167),
-      marketCap: num2(row.f116),
+      marketCap: num3(row.f116),
       industry: typeof row.f127 === "string" && row.f127 !== "-" ? row.f127 : null,
       priceNote: stale ? "\u975E\u4EA4\u6613\u65F6\u6BB5\uFF0C\u4EF7\u683C\u53D6\u6628\u6536" : void 0,
       fetchedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -2824,15 +2985,15 @@ var EmProvider = class {
     const out = [];
     for (const line of lines) {
       const [date, open, close, high, low, volume] = line.split(",");
-      const c = num2(close);
+      const c = num3(close);
       if (!date || c === null) continue;
       out.push({
         date,
-        open: num2(open),
+        open: num3(open),
         close: c,
-        high: num2(high),
-        low: num2(low),
-        volume: num2(volume)
+        high: num3(high),
+        low: num3(low),
+        volume: num3(volume)
       });
     }
     return out;
@@ -2858,18 +3019,18 @@ var EmProvider = class {
       byPeriod.set(period, {
         period,
         periodName: str(row.REPORT_DATE_NAME),
-        revenue: num2(row.TOTALOPERATEREVE),
-        revenueYoy: num2(row.TOTALOPERATEREVETZ),
-        netProfit: num2(row.PARENTNETPROFIT),
-        netProfitYoy: num2(row.PARENTNETPROFITTZ),
-        roe: num2(row.ROEJQ),
-        grossMargin: num2(row.XSMLL),
-        netMargin: num2(row.XSJLL),
+        revenue: num3(row.TOTALOPERATEREVE),
+        revenueYoy: num3(row.TOTALOPERATEREVETZ),
+        netProfit: num3(row.PARENTNETPROFIT),
+        netProfitYoy: num3(row.PARENTNETPROFITTZ),
+        roe: num3(row.ROEJQ),
+        grossMargin: num3(row.XSMLL),
+        netMargin: num3(row.XSJLL),
         debtRatio: null,
         ocf: null,
         cashFromSales: null,
-        eps: num2(row.EPSJB),
-        bps: num2(row.BPS),
+        eps: num3(row.EPSJB),
+        bps: num3(row.BPS),
         totalAssets: null,
         totalLiabilities: null
       });
@@ -2878,8 +3039,8 @@ var EmProvider = class {
       const period = str(row.REPORT_DATE).slice(0, 10);
       const hit = byPeriod.get(period);
       if (!hit) continue;
-      const assets = num2(row.TOTAL_ASSETS);
-      const liabilities = num2(row.TOTAL_LIABILITIES);
+      const assets = num3(row.TOTAL_ASSETS);
+      const liabilities = num3(row.TOTAL_LIABILITIES);
       hit.totalAssets = assets;
       hit.totalLiabilities = liabilities;
       if (assets !== null && assets !== 0 && liabilities !== null) {
@@ -2890,8 +3051,8 @@ var EmProvider = class {
       const period = str(row.REPORT_DATE).slice(0, 10);
       const hit = byPeriod.get(period);
       if (!hit) continue;
-      hit.ocf = num2(row.NETCASH_OPERATE);
-      hit.cashFromSales = num2(row.SALES_SERVICES);
+      hit.ocf = num3(row.NETCASH_OPERATE);
+      hit.cashFromSales = num3(row.SALES_SERVICES);
     }
     return [...byPeriod.values()].sort((a, b) => a.period < b.period ? 1 : -1).slice(0, 8);
   }
@@ -2928,14 +3089,14 @@ var EmProvider = class {
     const row = body.result?.data?.[0];
     if (!row) return null;
     return {
-      institutionParticipation: num2(row.ORG_PARTICIPATE),
-      attentionIndex: num2(row.FOCUS),
-      mainCost: num2(row.PRIME_COST),
-      mainNetInflow: num2(row.PRIME_INFLOW),
-      score: num2(row.TOTALSCORE),
-      rank: num2(row.RANK),
-      changePct: num2(row.CHANGE_RATE),
-      turnover: num2(row.TURNOVERRATE),
+      institutionParticipation: num3(row.ORG_PARTICIPATE),
+      attentionIndex: num3(row.FOCUS),
+      mainCost: num3(row.PRIME_COST),
+      mainNetInflow: num3(row.PRIME_INFLOW),
+      score: num3(row.TOTALSCORE),
+      rank: num3(row.RANK),
+      changePct: num3(row.CHANGE_RATE),
+      turnover: num3(row.TURNOVERRATE),
       fetchedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
   }
@@ -3199,9 +3360,9 @@ function extractRows(payload, depth = 0) {
     const row = payload;
     if (Array.isArray(row.content)) {
       const texts = row.content.map((item) => typeof item === "object" && item !== null ? toText(item.text) : "").filter(Boolean);
-      for (const text3 of texts) {
+      for (const text4 of texts) {
         try {
-          const parsed = JSON.parse(text3);
+          const parsed = JSON.parse(text4);
           const rows = extractRows(parsed, depth + 1);
           if (rows.length > 0) return rows;
         } catch {
@@ -3813,15 +3974,15 @@ var LlmRunner = class {
       return { ok: false, text: "", error: `\u6A21\u578B\u8C03\u7528\u5F02\u5E38\uFF08${message(error)}\uFF09`, model: `${pick2.provider}/${pick2.model}` };
     }
     const full = delta.length >= blocked.length ? delta : blocked;
-    const text3 = full.trim();
+    const text4 = full.trim();
     this.options.log?.(
       `\u6D41\u7ED3\u675F\uFF08${pick2.provider}/${pick2.model}\uFF09\uFF1Adelta ${delta.length} \u5B57 / block ${blocked.length} \u5B57\uFF0Cfinish=${finish || "\u672A\u7ED9"}`
     );
-    if (text3 !== "") {
+    if (text4 !== "") {
       if (finish === "max-tokens") {
-        return { ok: true, text: text3, truncated: true, model: `${pick2.provider}/${pick2.model}` };
+        return { ok: true, text: text4, truncated: true, model: `${pick2.provider}/${pick2.model}` };
       }
-      return { ok: true, text: text3, model: `${pick2.provider}/${pick2.model}` };
+      return { ok: true, text: text4, model: `${pick2.provider}/${pick2.model}` };
     }
     if (sawReasoning) return { ok: false, text: "", error: "\u6A21\u578B\u53EA\u8F93\u51FA\u4E86\u601D\u8003\u5185\u5BB9\uFF0C\u6B63\u6587\u4E3A\u7A7A", model: `${pick2.provider}/${pick2.model}` };
     if (finish === "max-tokens") {
@@ -3972,7 +4133,7 @@ function money(value) {
   if (abs >= 1e4) return `${(value / 1e4).toFixed(2)} \u4E07\u5143`;
   return value.toFixed(2);
 }
-function num3(value, digits = 2) {
+function num4(value, digits = 2) {
   if (value === null || value === void 0 || !Number.isFinite(value)) return DASH;
   return value.toFixed(digits);
 }
@@ -3992,11 +4153,11 @@ function fundamentalCard(stock) {
   const parts = [`# \u57FA\u672C\u9762\u6570\u636E\u5361\u7247 \xB7 ${stock.name}\uFF08${stock.code}\uFF09`, ""];
   if (quote) {
     parts.push(`## \u5F53\u524D\u4F30\u503C\uFF08${new Date(quote.fetchedAt).toLocaleString("zh-CN", { hour12: false })} \xB7 ${quote.source === "mcp" ? "\u81EA\u6709 MCP" : "\u4E1C\u8D22\u76F4\u8FDE"}\uFF09`);
-    parts.push(`- \u6700\u65B0\u4EF7: ${num3(quote.price)} \u5143`);
+    parts.push(`- \u6700\u65B0\u4EF7: ${num4(quote.price)} \u5143`);
     if (quote.priceNote) parts.push(`- \u4EF7\u683C\u53E3\u5F84: ${quote.priceNote}\uFF08\u4E0D\u5F97\u5F53\u4F5C\u76D8\u4E2D\u6210\u4EA4\u4EF7\u4F7F\u7528\uFF09`);
     parts.push(`- \u6DA8\u8DCC\u5E45: ${signedPct(quote.changePct)}`);
-    parts.push(`- \u5E02\u76C8\u7387 PE: ${num3(quote.pe)}`);
-    parts.push(`- \u5E02\u51C0\u7387 PB: ${num3(quote.pb)}`);
+    parts.push(`- \u5E02\u76C8\u7387 PE: ${num4(quote.pe)}`);
+    parts.push(`- \u5E02\u51C0\u7387 PB: ${num4(quote.pb)}`);
     parts.push(`- \u603B\u5E02\u503C: ${money(quote.marketCap)}`);
     parts.push(`- \u6362\u624B\u7387: ${pct(quote.turnover)}`);
     if (quote.industry) parts.push(`- \u6240\u5C5E\u884C\u4E1A: ${quote.industry}`);
@@ -4022,7 +4183,7 @@ function fundamentalCard(stock) {
     parts.push("");
     parts.push("### \u6BCF\u80A1\u4E0E\u56DE\u62A5");
     for (const period of recent) {
-      parts.push(`- ${period.periodName || period.period}: ROE ${pct(period.roe)}\uFF1BEPS ${num3(period.eps)}\uFF1BBPS ${num3(period.bps)}`);
+      parts.push(`- ${period.periodName || period.period}: ROE ${pct(period.roe)}\uFF1BEPS ${num4(period.eps)}\uFF1BBPS ${num4(period.bps)}`);
     }
     parts.push("");
     const ratioRows = recent.filter((period) => period.cashFromSales !== null && period.revenue !== null && period.revenue !== 0).map((period) => `${period.periodName || period.period} ${((period.cashFromSales ?? 0) / (period.revenue ?? 1) * 100).toFixed(1)}%`);
@@ -4033,7 +4194,7 @@ function fundamentalCard(stock) {
     }
   }
   parts.push("## \u884C\u4E1A\u4F30\u503C\u5BF9\u6807");
-  parts.push(quote?.industry ? `- \u672C\u6B21\u4EC5\u63D0\u4F9B\u4E2A\u80A1\u53E3\u5F84\u4F30\u503C\uFF08PE ${num3(quote.pe)} / PB ${num3(quote.pb)}\uFF09\uFF0C\u672A\u63D0\u4F9B\u540C\u884C\u4E1A PE/PB \u4E2D\u4F4D\u6570\uFF0C\u56E0\u6B64\u4E0D\u505A\u884C\u4E1A\u6EA2\u4EF7\u6216\u6298\u4EF7\u7684\u91CF\u5316\u5BF9\u6BD4\uFF0C\u53EA\u505A\u4E2A\u80A1\u53E3\u5F84\u89C2\u5BDF\u3002` : "- \u672C\u6B21\u672A\u63D0\u4F9B\u53EF\u6BD4\u884C\u4E1A\u4F30\u503C\u5BF9\u6807\uFF0C\u4F30\u503C\u53EA\u80FD\u505A\u4E2A\u80A1\u53E3\u5F84\u89C2\u5BDF\u3002");
+  parts.push(quote?.industry ? `- \u672C\u6B21\u4EC5\u63D0\u4F9B\u4E2A\u80A1\u53E3\u5F84\u4F30\u503C\uFF08PE ${num4(quote.pe)} / PB ${num4(quote.pb)}\uFF09\uFF0C\u672A\u63D0\u4F9B\u540C\u884C\u4E1A PE/PB \u4E2D\u4F4D\u6570\uFF0C\u56E0\u6B64\u4E0D\u505A\u884C\u4E1A\u6EA2\u4EF7\u6216\u6298\u4EF7\u7684\u91CF\u5316\u5BF9\u6BD4\uFF0C\u53EA\u505A\u4E2A\u80A1\u53E3\u5F84\u89C2\u5BDF\u3002` : "- \u672C\u6B21\u672A\u63D0\u4F9B\u53EF\u6BD4\u884C\u4E1A\u4F30\u503C\u5BF9\u6807\uFF0C\u4F30\u503C\u53EA\u80FD\u505A\u4E2A\u80A1\u53E3\u5F84\u89C2\u5BDF\u3002");
   if (stock.warnings.length > 0) {
     parts.push("");
     parts.push("## \u6570\u636E\u8D28\u91CF\u63D0\u793A");
@@ -4049,10 +4210,10 @@ function sentimentCard(stock) {
   } else {
     parts.push("## \u5343\u80A1\u5343\u8BC4\u6307\u6807");
     parts.push(`- \u673A\u6784\u53C2\u4E0E\u5EA6: ${s.institutionParticipation === null ? DASH : `${(s.institutionParticipation * 100).toFixed(2)}%`}`);
-    parts.push(`- \u5173\u6CE8\u6307\u6570: ${num3(s.attentionIndex, 1)}`);
-    parts.push(`- \u4E3B\u529B\u6210\u672C: ${num3(s.mainCost)} \u5143`);
+    parts.push(`- \u5173\u6CE8\u6307\u6570: ${num4(s.attentionIndex, 1)}`);
+    parts.push(`- \u4E3B\u529B\u6210\u672C: ${num4(s.mainCost)} \u5143`);
     parts.push(`- \u4E3B\u529B\u51C0\u6D41\u5165: ${money(s.mainNetInflow)}`);
-    parts.push(`- \u7EFC\u5408\u5F97\u5206: ${num3(s.score, 1)}${s.rank === null ? "" : `\uFF08\u4EBA\u6C14\u6392\u540D ${s.rank}\uFF09`}`);
+    parts.push(`- \u7EFC\u5408\u5F97\u5206: ${num4(s.score, 1)}${s.rank === null ? "" : `\uFF08\u4EBA\u6C14\u6392\u540D ${s.rank}\uFF09`}`);
     parts.push(`- \u5F53\u65E5\u6DA8\u8DCC\u5E45: ${signedPct(s.changePct)}\uFF1B\u6362\u624B\u7387: ${pct(s.turnover)}`);
     if (stock.quote?.price != null && s.mainCost != null && s.mainCost !== 0) {
       const gap = (stock.quote.price / s.mainCost - 1) * 100;
@@ -4114,21 +4275,21 @@ function technicalCard(stock) {
   const s = t.summary;
   parts.push("## \u6280\u672F\u6458\u8981");
   parts.push(`- \u6700\u65B0\u4EA4\u6613\u65E5: ${s.lastDate}`);
-  parts.push(`- \u6700\u65B0\u6536\u76D8\u4EF7: ${num3(s.lastClose)} \u5143`);
+  parts.push(`- \u6700\u65B0\u6536\u76D8\u4EF7: ${num4(s.lastClose)} \u5143`);
   parts.push(`- \u8FD1 5 \u65E5\u6DA8\u8DCC\u5E45: ${signedPct(s.changePct5d)}`);
   parts.push(`- \u8FD1 20 \u65E5\u6DA8\u8DCC\u5E45: ${signedPct(s.changePct20d)}`);
-  parts.push(`- MA5: ${num3(s.ma5)}\uFF1BMA20: ${num3(s.ma20)}\uFF1BMA60: ${num3(s.ma60)}`);
-  parts.push(`- RSI14: ${num3(s.rsi14)}`);
-  parts.push(`- MACD Diff: ${num3(s.macdDiff, 3)}\uFF1BDEA: ${num3(s.macdDea, 3)}\uFF1B\u67F1: ${num3(s.macdHist, 3)}`);
-  parts.push(`- \u6700\u65B0\u6210\u4EA4\u91CF: ${num3(s.latestVolume, 0)} \u624B\uFF1B5 \u65E5\u5747\u91CF: ${num3(s.volumeMa5, 0)}\uFF1B20 \u65E5\u5747\u91CF: ${num3(s.volumeMa20, 0)}`);
-  parts.push(`- \u91CF\u80FD / 20 \u65E5\u5747\u91CF: ${num3(s.volumeRatioVs20d)}`);
+  parts.push(`- MA5: ${num4(s.ma5)}\uFF1BMA20: ${num4(s.ma20)}\uFF1BMA60: ${num4(s.ma60)}`);
+  parts.push(`- RSI14: ${num4(s.rsi14)}`);
+  parts.push(`- MACD Diff: ${num4(s.macdDiff, 3)}\uFF1BDEA: ${num4(s.macdDea, 3)}\uFF1B\u67F1: ${num4(s.macdHist, 3)}`);
+  parts.push(`- \u6700\u65B0\u6210\u4EA4\u91CF: ${num4(s.latestVolume, 0)} \u624B\uFF1B5 \u65E5\u5747\u91CF: ${num4(s.volumeMa5, 0)}\uFF1B20 \u65E5\u5747\u91CF: ${num4(s.volumeMa20, 0)}`);
+  parts.push(`- \u91CF\u80FD / 20 \u65E5\u5747\u91CF: ${num4(s.volumeRatioVs20d)}`);
   parts.push(`- \u8D8B\u52BF\u5224\u65AD: ${s.trend}`);
   parts.push("");
   const tail = Math.min(60, t.series.date.length);
   parts.push(`## \u8FD1 ${tail} \u65E5\u4EF7\u683C\u4E0E\u6210\u4EA4\u91CF\u5E8F\u5217\uFF08\u65E5\u671F,\u6536\u76D8,\u6210\u4EA4\u91CF\uFF09`);
   const start = t.series.date.length - tail;
   for (let i = start; i < t.series.date.length; i += 1) {
-    parts.push(`${t.series.date[i]},${num3(t.series.close[i])},${num3(t.series.volume[i], 0)}`);
+    parts.push(`${t.series.date[i]},${num4(t.series.close[i])},${num4(t.series.volume[i], 0)}`);
   }
   return parts.join("\n");
 }
@@ -4169,9 +4330,9 @@ function buildDebateCard(holdings, analystResults, mode) {
     if (!result || result.failed || result.text.trim() === "") {
       parts.push("\uFF08\u8BE5\u7EF4\u5EA6\u6570\u636E\u6682\u65F6\u7F3A\u5931\uFF09");
     } else {
-      const text3 = result.text.trim();
-      parts.push(text3.length > 4e3 ? `${text3.slice(0, 4e3)}
-\u2026\uFF08\u5DF2\u622A\u65AD\uFF09` : text3);
+      const text4 = result.text.trim();
+      parts.push(text4.length > 4e3 ? `${text4.slice(0, 4e3)}
+\u2026\uFF08\u5DF2\u622A\u65AD\uFF09` : text4);
     }
     parts.push("");
   }
@@ -4203,9 +4364,9 @@ function buildManagerInput(debateCardText, researchManager, transcript, risk) {
   parts.push("## \u98CE\u63A7\u5BA1\u6838");
   const risks = Object.entries(risk);
   if (risks.length === 0) parts.push("\uFF08\u672C\u8F6E\u672A\u4EA7\u51FA\uFF09");
-  for (const [role, text3] of risks) {
+  for (const [role, text4] of risks) {
     parts.push(`### ${role === "aggressive" ? "\u6FC0\u8FDB\u6D3E\u98CE\u63A7\u5B98" : "\u4FDD\u5B88\u6D3E\u98CE\u63A7\u5B98"}`);
-    parts.push(text3 ?? "");
+    parts.push(text4 ?? "");
     parts.push("");
   }
   return parts.join("\n");
@@ -4222,7 +4383,7 @@ function buildSummaryInput(debateCardText, researchManager, transcript, risk, ma
   parts.push("## \u98CE\u63A7\u5BA1\u6838");
   const risks = Object.entries(risk);
   if (risks.length === 0) parts.push("\uFF08\u672C\u8F6E\u672A\u4EA7\u51FA\uFF09");
-  for (const [role, text3] of risks) parts.push(`### ${role === "aggressive" ? "\u6FC0\u8FDB\u6D3E" : "\u4FDD\u5B88\u6D3E"}\uFF1A${text3 ?? ""}`);
+  for (const [role, text4] of risks) parts.push(`### ${role === "aggressive" ? "\u6FC0\u8FDB\u6D3E" : "\u4FDD\u5B88\u6D3E"}\uFF1A${text4 ?? ""}`);
   parts.push("");
   parts.push("## \u6295\u8D44\u7ECF\u7406\u51B3\u7B56");
   parts.push(manager || "\uFF08\u672C\u8F6E\u672A\u4EA7\u51FA\uFF09");
@@ -4484,11 +4645,11 @@ var Pipeline = class {
           chunks.push(`\u26A0\uFE0F \u8BE5\u7EF4\u5EA6\u6A21\u578B\u8C03\u7528\u5931\u8D25\uFF1A${result.error ?? "\u672A\u77E5\u539F\u56E0"}`);
         }
       }
-      const text3 = chunks.join("\n").trim();
+      const text4 = chunks.join("\n").trim();
       analystResults[role] = {
         label,
-        text: text3,
-        failed: text3 === "" || failure !== void 0 && text3 === `\u26A0\uFE0F \u8BE5\u7EF4\u5EA6\u6A21\u578B\u8C03\u7528\u5931\u8D25\uFF1A${failure}`,
+        text: text4,
+        failed: text4 === "" || failure !== void 0 && text4 === `\u26A0\uFE0F \u8BE5\u7EF4\u5EA6\u6A21\u578B\u8C03\u7528\u5931\u8D25\uFF1A${failure}`,
         error: failure,
         model
       };

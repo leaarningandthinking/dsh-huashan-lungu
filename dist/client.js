@@ -276,6 +276,32 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
 .hl-lead-why{margin:6px 0 0;font-size:12.5px;line-height:1.7;
   color:var(--dsw-alias-label-secondary,#5A6672)}
 .hl-lead-wrong{margin-top:4px;color:var(--hl-warn-fg)}
+/* \u6700\u8FD1\u8BCA\u80A1\uFF1A\u4E00\u6392\u53EF\u70B9\u7684\u4EE3\u7801\uFF0C\u53EA\u6709\u4EE3\u7801+\u540D\u79F0+\u4E0A\u6B21\u7684\u4EF7\u683C\uFF0C\u4E0D\u653E\u62A5\u544A */
+.hl-recent{margin-top:10px}
+.hl-recent-h{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.hl-recent-t{font-size:11.5px;font-weight:600;color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-recent-list{display:flex;flex-wrap:wrap;gap:6px}
+.hl-recent-item{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 3px 0 9px;
+  border-radius:8px;border:1px solid var(--dsw-alias-border-l,#E4E8ED);cursor:pointer;
+  font-size:12px;color:var(--dsw-alias-label-primary,#14161A)}
+.hl-recent-item:hover{background:var(--hl-inset);border-color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-recent-code{font-weight:600;font-variant-numeric:tabular-nums}
+.hl-recent-name{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--dsw-alias-label-secondary,#5A6672)}
+.hl-recent-kind{font-size:10px;padding:0 4px;border-radius:4px;line-height:15px;white-space:nowrap;
+  background:rgba(80,110,140,.12);color:var(--hl-run-fg)}
+.hl-recent-pct{font-size:11.5px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-recent-pct.up{color:var(--hl-up)}
+.hl-recent-pct.down{color:var(--hl-down)}
+/* \xD7 \u5E73\u65F6\u900F\u660E\uFF0Chover \u624D\u663E\uFF1A12 \u4E2A \xD7 \u4E00\u76F4\u4EAE\u7740\u592A\u5435\uFF0C\u4E5F\u5BB9\u6613\u8BEF\u70B9 */
+.hl-recent-x{width:18px;height:18px;padding:0;border:0;border-radius:4px;background:none;
+  color:var(--dsw-alias-label-tertiary,#8A929E);opacity:0;cursor:pointer;
+  font-size:13px;line-height:1;font-family:inherit}
+.hl-recent-item:hover .hl-recent-x{opacity:.75}
+.hl-recent-x:hover{opacity:1;background:var(--hl-bad-bg);color:var(--hl-bad-fg)}
+.hl-recent.compact .hl-recent-list{gap:5px}
+.hl-recent.compact .hl-recent-item{height:26px;font-size:11.5px}
+.hl-recent.compact .hl-recent-name{max-width:68px}
 .hl-levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:6px;margin-top:8px}
 .hl-level{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;min-width:0;
   background:var(--hl-inset);border-left:3px solid var(--hl-track);font-size:12px;white-space:nowrap}
@@ -995,6 +1021,8 @@ function DebateTab(props) {
   var onExport = props.onExport;
   var onRefresh = props.onRefresh;
   var focus = props.focus;
+  var recent = props.recent || [];
+  var onRemoveRecent = props.onRemoveRecent;
   var selected = form.masters;
   var running = activeRun && activeRun.status === "running";
   useEffect(function() {
@@ -1062,6 +1090,19 @@ function DebateTab(props) {
         h("p", { className: "hl-card-sub" }, "\u5355\u80A1\u5199 600519\uFF1B\u591A\u53EA\u7A7A\u683C\u5206\u9694\uFF1B\u6301\u4ED3\u6BCF\u884C\u4E00\u53EA\uFF0C\u53EF\u5E26\u5360\u6BD4\u4E0E\u6D6E\u76C8\u4E8F\uFF08\u5982 600519 30% +5.2%\uFF09")
       ),
       h(SymbolSearch, { onPick: addSymbol }),
+      // 最近诊股放在搜索框下、输入框上：这是「先想好要论哪只」的位置，
+      // 点一下等于手写一行 000786 北新建材，不用再打字。已在输入里的不重复加。
+      h(RecentStocks, {
+        items: recent,
+        compact: true,
+        onUse: function(item) {
+          var exists = parseSymbols(form.input).some(function(picked2) {
+            return picked2.code === item.code;
+          });
+          if (!exists) addSymbol({ code: item.code, name: item.name || item.code });
+        },
+        onRemove: onRemoveRecent
+      }),
       h("textarea", {
         className: "hl-area",
         value: form.input,
@@ -1495,6 +1536,58 @@ function AiLead(props) {
     wrong ? h("p", { className: "hl-lead-why hl-lead-wrong" }, "\u5931\u6548\u6761\u4EF6\uFF1A" + wrong) : null
   );
 }
+function RecentStocks(props) {
+  var items = props.items || [];
+  if (items.length === 0) return null;
+  var compact = props.compact === true;
+  return h(
+    "div",
+    { className: "hl-recent" + (compact ? " compact" : "") },
+    h(
+      "div",
+      { className: "hl-recent-h" },
+      h("span", { className: "hl-recent-t" }, "\u6700\u8FD1\u8BCA\u80A1"),
+      h(
+        "span",
+        { className: "hl-mut", style: { fontSize: 11 } },
+        compact ? "\u70B9\u4E00\u4E0B\u52A0\u5230\u8F93\u5165\u6846" : "\u70B9\u4E00\u4E0B\u91CD\u65B0\u5206\u6790"
+      )
+    ),
+    h(
+      "div",
+      { className: "hl-recent-list" },
+      items.map(function(item) {
+        var pctClass = item.changePct === null || item.changePct === void 0 ? "" : item.changePct >= 0 ? "up" : "down";
+        return h(
+          "div",
+          {
+            key: "recent-" + item.code,
+            className: "hl-recent-item",
+            title: (item.asOf ? "\u6570\u636E\u622A\u81F3 " + item.asOf : "") + (item.at ? "\u3000\u6700\u8FD1\u67E5\u770B " + fmtTime(item.at) : ""),
+            onClick: function() {
+              props.onUse && props.onUse(item);
+            }
+          },
+          h("span", { className: "hl-recent-code" }, item.code),
+          item.name ? h("span", { className: "hl-recent-name" }, item.name) : null,
+          (item.kinds || []).map(function(kind) {
+            return h("span", { key: "k-" + kind, className: "hl-recent-kind" }, kind === "short" ? "\u77ED\u7EBF" : "\u8BBA\u80A1");
+          }),
+          item.price === null || item.price === void 0 ? null : h("span", { className: "hl-recent-pct " + pctClass }, fmtNum(item.price, item.price >= 100 ? 2 : 2)),
+          item.changePct === null || item.changePct === void 0 ? null : h("span", { className: "hl-recent-pct " + pctClass }, fmtPct(item.changePct)),
+          h("button", {
+            className: "hl-recent-x",
+            title: "\u4ECE\u5217\u8868\u91CC\u79FB\u9664",
+            onClick: function(event) {
+              event.stopPropagation();
+              props.onRemove && props.onRemove(item.code);
+            }
+          }, "\xD7")
+        );
+      })
+    )
+  );
+}
 var TONE_CLASS = { good: "ok", warn: "warn", neutral: "" };
 function momentumTone(m) {
   if (!m) return "neutral";
@@ -1515,6 +1608,8 @@ function ShortTab(props) {
   var onOpenTasks = props.onOpenTasks;
   var code = props.code;
   var name2 = (data && data.name && data.name !== code ? data.name : "") || props.name || "";
+  var recent = props.recent || [];
+  var onRemoveRecent = props.onRemoveRecent;
   return h(
     "div",
     null,
@@ -1581,6 +1676,19 @@ function ShortTab(props) {
         "\u53EA\u7ED9\u89C2\u5BDF\u6761\u4EF6\uFF0C\u4E0D\u6784\u6210\u4E70\u5356\u5EFA\u8BAE\uFF1B\u5E26 AI \u7684\u6BCF\u6B21\u5206\u6790\u90FD\u4F1A\u5B58\u4E00\u4EFD\uFF0C\u53EF\u5728\u300C\u4EFB\u52A1 \u2192 \u77ED\u7EBF\u300D\u56DE\u770B\u3002"
       )
     ),
+    // 搜索卡下面单独一张小卡：点一下直接按那只票重跑（含 AI），省掉「输代码 → 回车」。
+    // 列表为空时整张卡不出现——新用户不该先看到一个空盒子。
+    recent.length > 0 ? h(
+      "div",
+      { className: "hl-card", style: { padding: "10px 14px" } },
+      h(RecentStocks, {
+        items: recent,
+        onUse: function(item) {
+          onPick({ code: item.code, name: item.name });
+        },
+        onRemove: onRemoveRecent
+      })
+    ) : null,
     data ? h(
       "div",
       { className: "hl-card" },
@@ -2579,6 +2687,9 @@ function Workbench() {
   var shortErrState = useState("");
   var shortErr = shortErrState[0];
   var setShortErr = shortErrState[1];
+  var recentState = useState([]);
+  var recent = recentState[0];
+  var setRecent = recentState[1];
   var tasksState = useState({ loading: false });
   var tasksLoading = tasksState[0].loading;
   var setTasksLoading = tasksState[1];
@@ -2618,6 +2729,24 @@ function Workbench() {
       setTasksLoading({ loading: false });
     });
   }, []);
+  var loadRecent = useCallback(function() {
+    api("/recent").then(function(value) {
+      setRecent(value && Array.isArray(value.items) ? value.items : []);
+    }).catch(function() {
+    });
+  }, []);
+  function removeRecent(code) {
+    setRecent(function(prev) {
+      return prev.filter(function(item) {
+        return item.code !== code;
+      });
+    });
+    api("/recent", { method: "POST", body: { remove: code } }).then(function(value) {
+      if (value && Array.isArray(value.items)) setRecent(value.items);
+    }).catch(function() {
+      loadRecent();
+    });
+  }
   useEffect(function() {
     injectStyles();
     watchTheme();
@@ -2625,6 +2754,7 @@ function Workbench() {
     loadSettings();
     loadMasters();
     loadRuns();
+    loadRecent();
   }, []);
   useEffect(function() {
     if (!activeRun || activeRun.status !== "running") {
@@ -2673,6 +2803,7 @@ function Workbench() {
       setShortBusy(false);
       setShortData(value);
       if (value && value.runId) loadRuns(true);
+      loadRecent();
     }).catch(function(err) {
       setShortBusy(false);
       setShortErr(err && err.message ? err.message : String(err));
@@ -2705,6 +2836,7 @@ function Workbench() {
       if (value.warnings && value.warnings.length > 0) setError(value.warnings.join("\uFF1B"));
       setTab("debate");
       loadRuns(true);
+      loadRecent();
       return api("/run?id=" + encodeURIComponent(value.runId));
     }).then(function(run) {
       setActiveRun(run);
@@ -2883,7 +3015,9 @@ function Workbench() {
         activeRun,
         onExport: exportRun,
         onRefresh: refresh,
-        focus
+        focus,
+        recent,
+        onRemoveRecent: removeRecent
       }) : null,
       tab === "short" ? h(ShortTab, {
         data: shortData,
@@ -2905,7 +3039,9 @@ function Workbench() {
         },
         onOpenTasks: function() {
           setTab("tasks");
-        }
+        },
+        recent,
+        onRemoveRecent: removeRecent
       }) : null,
       tab === "tasks" ? h(TasksTab, {
         runs,

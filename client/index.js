@@ -271,6 +271,32 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
 .hl-lead-why{margin:6px 0 0;font-size:12.5px;line-height:1.7;
   color:var(--dsw-alias-label-secondary,#5A6672)}
 .hl-lead-wrong{margin-top:4px;color:var(--hl-warn-fg)}
+/* 最近诊股：一排可点的代码，只有代码+名称+上次的价格，不放报告 */
+.hl-recent{margin-top:10px}
+.hl-recent-h{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.hl-recent-t{font-size:11.5px;font-weight:600;color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-recent-list{display:flex;flex-wrap:wrap;gap:6px}
+.hl-recent-item{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 3px 0 9px;
+  border-radius:8px;border:1px solid var(--dsw-alias-border-l,#E4E8ED);cursor:pointer;
+  font-size:12px;color:var(--dsw-alias-label-primary,#14161A)}
+.hl-recent-item:hover{background:var(--hl-inset);border-color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-recent-code{font-weight:600;font-variant-numeric:tabular-nums}
+.hl-recent-name{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--dsw-alias-label-secondary,#5A6672)}
+.hl-recent-kind{font-size:10px;padding:0 4px;border-radius:4px;line-height:15px;white-space:nowrap;
+  background:rgba(80,110,140,.12);color:var(--hl-run-fg)}
+.hl-recent-pct{font-size:11.5px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary,#8A929E)}
+.hl-recent-pct.up{color:var(--hl-up)}
+.hl-recent-pct.down{color:var(--hl-down)}
+/* × 平时透明，hover 才显：12 个 × 一直亮着太吵，也容易误点 */
+.hl-recent-x{width:18px;height:18px;padding:0;border:0;border-radius:4px;background:none;
+  color:var(--dsw-alias-label-tertiary,#8A929E);opacity:0;cursor:pointer;
+  font-size:13px;line-height:1;font-family:inherit}
+.hl-recent-item:hover .hl-recent-x{opacity:.75}
+.hl-recent-x:hover{opacity:1;background:var(--hl-bad-bg);color:var(--hl-bad-fg)}
+.hl-recent.compact .hl-recent-list{gap:5px}
+.hl-recent.compact .hl-recent-item{height:26px;font-size:11.5px}
+.hl-recent.compact .hl-recent-name{max-width:68px}
 .hl-levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:6px;margin-top:8px}
 .hl-level{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;min-width:0;
   background:var(--hl-inset);border-left:3px solid var(--hl-track);font-size:12px;white-space:nowrap}
@@ -1036,6 +1062,8 @@ function DebateTab(props) {
   var onExport = props.onExport
   var onRefresh = props.onRefresh
   var focus = props.focus
+  var recent = props.recent || []
+  var onRemoveRecent = props.onRemoveRecent
 
   var selected = form.masters
   var running = activeRun && activeRun.status === 'running'
@@ -1116,6 +1144,17 @@ function DebateTab(props) {
         h('p', { className: 'hl-card-sub' }, '单股写 600519；多只空格分隔；持仓每行一只，可带占比与浮盈亏（如 600519 30% +5.2%）'),
       ),
       h(SymbolSearch, { onPick: addSymbol }),
+      // 最近诊股放在搜索框下、输入框上：这是「先想好要论哪只」的位置，
+      // 点一下等于手写一行 000786 北新建材，不用再打字。已在输入里的不重复加。
+      h(RecentStocks, {
+        items: recent,
+        compact: true,
+        onUse: function (item) {
+          var exists = parseSymbols(form.input).some(function (picked) { return picked.code === item.code })
+          if (!exists) addSymbol({ code: item.code, name: item.name || item.code })
+        },
+        onRemove: onRemoveRecent,
+      }),
       h('textarea', {
         className: 'hl-area',
         value: form.input,
@@ -1546,6 +1585,60 @@ function AiLead(props) {
 
 /* ── 短线 tab ─────────────────────────────────────────────────────────── */
 
+/**
+ * 「最近诊股」。
+ *
+ * 记的是入口，不是成果：只留代码、名称和上次看到的价格，完整报告在「任务」页。
+ * 空列表整块不渲染——新用户不该先看到一个空盒子，那只会让人怀疑是不是坏了。
+ *
+ * 两处共用同一个组件，点击行为由父级决定：
+ *   短线 tab：直接按这只票重跑（含 AI）
+ *   论股 tab：往输入框追加一行「000786 北新建材」，已在输入里就不重复加
+ */
+function RecentStocks(props) {
+  var items = props.items || []
+  if (items.length === 0) return null
+  var compact = props.compact === true
+  return h('div', { className: 'hl-recent' + (compact ? ' compact' : '') },
+    h('div', { className: 'hl-recent-h' },
+      h('span', { className: 'hl-recent-t' }, '最近诊股'),
+      h('span', { className: 'hl-mut', style: { fontSize: 11 } },
+        compact ? '点一下加到输入框' : '点一下重新分析'),
+    ),
+    h('div', { className: 'hl-recent-list' },
+      items.map(function (item) {
+        var pctClass = item.changePct === null || item.changePct === undefined ? '' : item.changePct >= 0 ? 'up' : 'down'
+        return h('div', {
+          key: 'recent-' + item.code,
+          className: 'hl-recent-item',
+          title: (item.asOf ? '数据截至 ' + item.asOf : '') + (item.at ? '　最近查看 ' + fmtTime(item.at) : ''),
+          onClick: function () { props.onUse && props.onUse(item) },
+        },
+        h('span', { className: 'hl-recent-code' }, item.code),
+        item.name ? h('span', { className: 'hl-recent-name' }, item.name) : null,
+        (item.kinds || []).map(function (kind) {
+          return h('span', { key: 'k-' + kind, className: 'hl-recent-kind' }, kind === 'short' ? '短线' : '论股')
+        }),
+        item.price === null || item.price === undefined
+          ? null
+          : h('span', { className: 'hl-recent-pct ' + pctClass }, fmtNum(item.price, item.price >= 100 ? 2 : 2)),
+        item.changePct === null || item.changePct === undefined
+          ? null
+          : h('span', { className: 'hl-recent-pct ' + pctClass }, fmtPct(item.changePct)),
+        h('button', {
+          className: 'hl-recent-x',
+          title: '从列表里移除',
+          onClick: function (event) {
+            event.stopPropagation()
+            props.onRemove && props.onRemove(item.code)
+          },
+        }, '×'),
+        )
+      }),
+    ),
+  )
+}
+
 var TONE_CLASS = { good: 'ok', warn: 'warn', neutral: '' }
 
 /**
@@ -1574,6 +1667,8 @@ function ShortTab(props) {
   var onOpenTasks = props.onOpenTasks
   var code = props.code
   var name = (data && data.name && data.name !== code ? data.name : '') || props.name || ''
+  var recent = props.recent || []
+  var onRemoveRecent = props.onRemoveRecent
 
   return h('div', null,
     h('div', { className: 'hl-card' },
@@ -1618,6 +1713,18 @@ function ShortTab(props) {
       h('p', { className: 'hl-card-sub', style: { marginTop: 10 } },
         '只给观察条件，不构成买卖建议；带 AI 的每次分析都会存一份，可在「任务 → 短线」回看。'),
     ),
+
+    // 搜索卡下面单独一张小卡：点一下直接按那只票重跑（含 AI），省掉「输代码 → 回车」。
+    // 列表为空时整张卡不出现——新用户不该先看到一个空盒子。
+    recent.length > 0
+      ? h('div', { className: 'hl-card', style: { padding: '10px 14px' } },
+          h(RecentStocks, {
+            items: recent,
+            onUse: function (item) { onPick({ code: item.code, name: item.name }) },
+            onRemove: onRemoveRecent,
+          }),
+        )
+      : null,
 
     data
       ? h('div', { className: 'hl-card' },
@@ -2496,6 +2603,11 @@ function Workbench() {
   var shortErr = shortErrState[0]
   var setShortErr = shortErrState[1]
 
+  // 最近诊股：两个 tab 共一份，切 tab 不重取。内容只有代码与上次的状态，很轻。
+  var recentState = useState([])
+  var recent = recentState[0]
+  var setRecent = recentState[1]
+
   var tasksState = useState({ loading: false })
   var tasksLoading = tasksState[0].loading
   var setTasksLoading = tasksState[1]
@@ -2538,6 +2650,21 @@ function Workbench() {
       .then(function () { setTasksLoading({ loading: false }) })
   }, [])
 
+  /** 最近诊股列表。失败就静默降级——少一张卡，不该打断当前页面。 */
+  var loadRecent = useCallback(function () {
+    api('/recent')
+      .then(function (value) { setRecent(value && Array.isArray(value.items) ? value.items : []) })
+      .catch(function () {})
+  }, [])
+
+  /** 从列表里删一条：先本地摘掉再发请求，点下去立刻有反馈；失败就回滚。 */
+  function removeRecent(code) {
+    setRecent(function (prev) { return prev.filter(function (item) { return item.code !== code }) })
+    api('/recent', { method: 'POST', body: { remove: code } })
+      .then(function (value) { if (value && Array.isArray(value.items)) setRecent(value.items) })
+      .catch(function () { loadRecent() })
+  }
+
   useEffect(function () {
     injectStyles()
     watchTheme()
@@ -2545,6 +2672,7 @@ function Workbench() {
     loadSettings()
     loadMasters()
     loadRuns()
+    loadRecent()
   }, [])
 
   // 轮询：只在有进行中的任务时跑，避免面板开着就一直在请求。
@@ -2608,6 +2736,8 @@ function Workbench() {
         setShortData(value)
         // 带 AI 的才算一份成果，服务端会落一条短线记录；列表跟着刷新一下。
         if (value && value.runId) loadRuns(true)
+        // 服务端刚刚记了一笔「最近诊股」，取回来让卡片立即可见（不用等下次进页面）。
+        loadRecent()
       })
       .catch(function (err) { setShortBusy(false); setShortErr(err && err.message ? err.message : String(err)) })
   }
@@ -2642,6 +2772,8 @@ function Workbench() {
         if (value.warnings && value.warnings.length > 0) setError(value.warnings.join('；'))
         setTab('debate')
         loadRuns(true)
+        // 论股也在「最近诊股」里留了入口，刷新一下让 ShortTab 那边立刻能看到。
+        loadRecent()
         return api('/run?id=' + encodeURIComponent(value.runId))
       })
       .then(function (run) { setActiveRun(run) })
@@ -2821,6 +2953,8 @@ function Workbench() {
             onExport: exportRun,
             onRefresh: refresh,
             focus: focus,
+            recent: recent,
+            onRemoveRecent: removeRecent,
           })
         : null,
 
@@ -2835,6 +2969,8 @@ function Workbench() {
             onRefresh: function (withAi) { loadShort(shortCode, withAi !== false, shortName) },
             onClear: function () { setShortCode(''); setShortName(''); setShortData(null); setShortErr('') },
             onOpenTasks: function () { setTab('tasks') },
+            recent: recent,
+            onRemoveRecent: removeRecent,
           })
         : null,
 

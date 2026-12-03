@@ -36,6 +36,7 @@ import { deleteCustomMaster, saveCustomMaster } from './custom-masters.ts'
 import { buildShortReport } from './short.ts'
 import { buildShortContext, buildShortPrompt, detectConflicts, fallbackShortText, subjectOf } from './short-ai.ts'
 import { parseInput } from './parse.ts'
+import { clearRecent, listRecent, removeRecent, touchRecent } from './recent.ts'
 import type { Runtime } from './runtime.ts'
 import type { ShortSubject } from './short-ai.ts'
 import type { UserSettings } from './settings.ts'
@@ -546,6 +547,13 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
             return bad(`一次最多 10 只，当前 ${parsed.holdings.length} 只`)
           }
           const run = runtime.pipeline.start({ ...parsed, raw: input }, masters)
+          // 论股也进「最近诊股」：下次想在短线里复核同一只，直接从卡片点进去。
+          // 此刻名称多半还是代码（要等取回行情才知道叫什么），传空串让上次记下的名称留着。
+          await touchRecent(runtime.store, parsed.holdings.map(h => ({
+            code: h.code,
+            name: h.name !== h.code ? h.name : '',
+            kinds: ['roundtable' as const],
+          }))).catch(() => {})
           return ok({ runId: run.id, mode: run.mode, holdings: run.holdings, warnings: run.warnings })
         } catch (error) {
           return fail(error)
@@ -598,6 +606,40 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
       },
     },
     {
+      // 最近诊股：读列表。故意不返回报告——这里只是入口，完整成果在 /runs。
+      path: `${BASE}/recent`,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          return ok({ items: await listRecent(runtime.store) })
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
+      // 同路径的写操作：{ remove: '000786' } 删一条，{ clear: true } 清空。
+      // 与 GET 同路径，collapseRoutes 会并成一条，宿主不接受同路径注册两次。
+      path: `${BASE}/recent`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const payload = await readBody(request)
+          if (payload.clear === true) {
+            await clearRecent(runtime.store)
+            return ok({ items: [] })
+          }
+          const code = typeof payload.remove === 'string' ? payload.remove.trim() : ''
+          if (!/^\d{6}$/.test(code)) return bad('需要 clear=true 或 remove=<6 位代码>')
+          return ok({ items: await removeRecent(runtime.store, code) })
+        } catch (error) {
+          return fail(error)
+        }
+      },
+    },
+    {
       path: `${BASE}/quote`,
       methods: ['GET'],
       requestBody: 'buffered',
@@ -630,6 +672,16 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
           const ai = await shortAiOf(runtime, subjectOf(data), report, context, withAi)
           // 「只看规则」是临时瞄一眼，不落盘；带 AI 的才算一份成果，进任务列表。
           const runId = withAi ? await recordShortRun(runtime, report, ai) : null
+          // 但「最近诊股」两种都记：用户瞄过一眼的票，下次想复核时最该出现在手边。
+          // 写失败不影响这张卡——少一个入口，不该让一次诊股变成报错。
+          await touchRecent(runtime.store, [{
+            code: report.code,
+            name: report.name,
+            kinds: ['short'],
+            price: report.price,
+            changePct: report.changePct,
+            asOf: report.asOf,
+          }]).catch(() => {})
           return ok({ ...report, ai, runId })
         } catch (error) {
           return fail(error)

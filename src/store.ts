@@ -83,6 +83,20 @@ export class Store {
     await this.writeJson(join(this.root, 'settings.json'), value)
   }
 
+  /**
+   * 最近诊股的入口列表（recent.json）。
+   *
+   * 与 runs/ 分开：runs/ 是成果，这是入口。清空它不该影响任何一份报告，
+   * 所以不塞进 settings，也不从 runs 推导——推导漏掉「只看规则」那一次。
+   */
+  async readRecent<T>(): Promise<T | null> {
+    return this.readJson<T>(join(this.root, 'recent.json'))
+  }
+
+  async writeRecent(value: unknown): Promise<void> {
+    await this.writeJson(join(this.root, 'recent.json'), value)
+  }
+
   async readRun<T>(id: string): Promise<T | null> {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null
     return this.readJson<T>(join(this.runsDir, `${id}.json`))
