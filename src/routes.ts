@@ -26,6 +26,8 @@
  * 客户端先试 A，异常或非 JSON 响应就自动切 B。
  */
 import type { Context } from '@deepseek-ai/cordis'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { guessTool, SOURCE_LABEL, type McpToolMap, type SourceId } from './config.ts'
 import { cleanValue, parseMcpConfig } from './mcp-import.ts'
 import { describeStatus, probeCredential, readStatus, restartServers, saveCredential } from './mcp-mount.ts'
@@ -91,35 +93,117 @@ function query(request: Request, key: string): string | undefined {
 
 /* ── 传输通道 ───────────────────────────────────────────────────────────── */
 
+/**
+ * 挂载进度。为什么要记状态而不是「成功就 return」：
+ *
+ * 桌面包里 connection / webServer 都是**晚到**的——apply 跑完它们可能还没 compose 出来。
+ * 这时一次性 `get()` 拿到的全是 undefined，原来的实现只在 connection 上挂了一个
+ * 延迟回调就收工，webServer 永远不会再试；两条通道都没挂上，面板就整块 404，
+ * 而工具是好的（工具在 routes 之前注册）——表现成「面板坏、对话正常」，最难查。
+ *
+ * 现在：两条通道都订阅、都重试，谁先到先挂；每条路由单独 try/catch，
+ * 一条被宿主拒绝不会连累其它路由。
+ */
+interface MountState {
+  fetch: number
+  webServer: boolean
+  mounted: Set<string>
+  errors: string[]
+}
+
 export function mountRoutes(ctx: Context, runtime: Runtime): void {
-  const routes = buildRoutes(runtime)
+  const routes = collapseRoutes(buildRoutes(runtime))
+  const state: MountState = { fetch: 0, webServer: false, mounted: new Set(), errors: [] }
+  let reported = false
 
-  if (tryFetchTransport(ctx, routes)) return
-  if (tryWebServerTransport(ctx, routes)) return
+  const tryAll = (inner: Context): void => {
+    if (state.fetch === 0) state.fetch = tryFetchTransport(inner, routes, state)
+    // connection.fetch 走宿主鉴权（只有 owner peer 能读），webServer 前缀没有这层。
+    // 所以能用前者就不用后者，避免把面板接口暴露给本机任意进程。
+    if (state.fetch === 0 && !state.webServer) state.webServer = tryWebServerTransport(inner, routes, state)
+    if (reported || (state.fetch === 0 && !state.webServer)) return
+    reported = true
+    const via = [
+      state.fetch > 0 ? `connection.fetch ${state.fetch} 条` : '',
+      state.webServer ? `webServer ${WS_BASE}/*` : '',
+    ].filter(Boolean).join(' + ')
+    console.info(`${TAG} 面板接口已就绪（${via}）`)
+    bootLog(runtime, `ready: ${via}`)
+  }
 
-  // 两条都拿不到：等 connection 出现再试（服务晚到是最常见的情况）。
+  tryAll(ctx)
+
+  // 服务晚到是最常见的情况：两个依赖各订阅一次，出现即挂载。
   const inject = (ctx as unknown as {
     inject?: (deps: string[], callback: (inner: Context) => void) => unknown
   }).inject
-  if (typeof inject === 'function') {
-    inject.call(ctx, ['connection'], (inner: Context) => {
-      if (!tryFetchTransport(inner, routes)) tryWebServerTransport(inner, routes)
-    })
+  for (const dep of ['connection', 'webServer']) {
+    if (typeof inject !== 'function') break
+    try {
+      inject.call(ctx, [dep], (inner: Context) => {
+        try {
+          tryAll(inner)
+        } catch (error) {
+          bootLog(runtime, `inject(${dep}) 挂载失败: ${messageOf(error)}`)
+        }
+      })
+    } catch (error) {
+      state.errors.push(`inject(${dep}): ${messageOf(error)}`)
+    }
   }
-  console.warn(`${TAG} 宿主既没有 connection.fetch.register 也没有 webServer，面板取不到数（对话与工具不受影响）`)
+
+  if (state.errors.length > 0) bootLog(runtime, `route-errors: ${state.errors.slice(0, 6).join(' | ')}`)
+  if (!reported) {
+    console.warn(`${TAG} 宿主的 connection / webServer 都还没就绪，面板接口等它们出现后自动挂载（对话与工具不受影响）`)
+    bootLog(runtime, 'pending: connection/webServer 尚未就绪，已订阅等待')
+  }
 }
 
-function tryFetchTransport(ctx: Context, routes: FetchRoute[]): boolean {
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** 挂载过程落一行到数据目录：客户端不保留 stdout，出问题只能靠这个文件复盘。 */
+function bootLog(runtime: Runtime, line: string): void {
+  try {
+    const file = join(runtime.store.root, 'boot.log')
+    const stamp = new Date().toISOString()
+    const existing = existsSync(file) ? readFileSync(file, 'utf8') : ''
+    const kept = existing.split('\n').filter(Boolean).slice(-40).join('\n')
+    writeFileSync(file, `${kept}${kept ? '\n' : ''}${stamp} ${line}\n`, 'utf8')
+  } catch {
+    // 日志写不进去不该影响插件
+  }
+}
+
+function tryFetchTransport(ctx: Context, routes: FetchRoute[], state: MountState): number {
   const connection = (ctx as unknown as { get(key: string): ConnectionLike | undefined }).get('connection')
   const fetchObj = connection?.fetch
   const register = fetchObj?.register?.bind(fetchObj)
-  if (typeof register !== 'function') return false
-  const collapsed = collapseRoutes(routes)
-  for (const route of collapsed) {
-    ctx.effect(() => register(route), `huashan-lungu: route ${route.path} ${route.methods.join(',')}`)
+  if (typeof register !== 'function') return 0
+
+  let count = 0
+  for (const route of routes) {
+    if (state.mounted.has(route.path)) continue
+    // 宿主会拒绝重复 method；并集后再注册，别把严格实现惹毛。
+    const methods = [...new Set(route.methods)]
+    try {
+      ctx.effect(() => {
+        const dispose = register({ ...route, methods, requestBody: 'buffered' })
+        state.mounted.add(route.path)
+        return () => {
+          state.mounted.delete(route.path)
+          if (typeof dispose === 'function') dispose()
+        }
+      }, `huashan-lungu: route ${route.path} ${methods.join(',')}`)
+      count += 1
+    } catch (error) {
+      // 一条路由被拒不该让整个面板消失：记下来，继续挂下一条。
+      state.errors.push(`${route.path}: ${messageOf(error)}`)
+      console.warn(`${TAG} 路由 ${route.path} 注册被拒：${messageOf(error)}`)
+    }
   }
-  console.info(`${TAG} 面板接口已就绪（connection.fetch）：${BASE}/* ${collapsed.length} 条`)
-  return true
+  return count
 }
 
 /**
@@ -188,7 +272,7 @@ interface WebServerLike {
 }
 
 /** 一个前缀入口把 /hl/api/* 分发到各条路由，不必给每条路由都建 handler。 */
-function tryWebServerTransport(ctx: Context, routes: FetchRoute[]): boolean {
+function tryWebServerTransport(ctx: Context, routes: FetchRoute[], state: MountState): boolean {
   const webServer = (ctx as unknown as { get(key: string): WebServerLike | undefined }).get('webServer')
   if (!webServer || typeof webServer.register !== 'function') return false
 
@@ -274,8 +358,14 @@ function tryWebServerTransport(ctx: Context, routes: FetchRoute[]): boolean {
     }
   }
 
-  ctx.effect(() => webServer.register({ kind: 'prefix', path: WS_BASE, handler }), 'huashan-lungu: webserver prefix')
-  console.info(`${TAG} 面板接口已就绪（webServer）：${WS_BASE}/*`)
+  try {
+    ctx.effect(() => webServer.register({ kind: 'prefix', path: WS_BASE, handler }), 'huashan-lungu: webserver prefix')
+  } catch (error) {
+    // 已被别处注册过 / 宿主要求不同形状：记下来，等下一次注入重试。
+    state.errors.push(`webServer ${WS_BASE}: ${messageOf(error)}`)
+    console.warn(`${TAG} webServer 前缀 ${WS_BASE} 注册被拒：${messageOf(error)}`)
+    return false
+  }
   return true
 }
 
@@ -646,7 +736,9 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
        */
       path: `${BASE}/mcp/snippet`,
       methods: ['GET'],
-      requestBody: 'none',
+      // 宿主只认 'buffered'：这是它 bridge 里的读取模式枚举，写 'none' 时
+      // 请求体读取器会拿到未知值。路由本身不读 body，用 'buffered' 更安全。
+      requestBody: 'buffered',
       fetch: async () => {
         try {
           const servers = runtime.config.mcp.servers

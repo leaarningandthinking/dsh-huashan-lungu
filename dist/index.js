@@ -58,6 +58,10 @@ function buildSection(runtime) {
   ].join("\n");
 }
 
+// src/routes.ts
+import { existsSync, readFileSync as readFileSync2, writeFileSync } from "node:fs";
+import { join as join3 } from "node:path";
+
 // src/mcp-import.ts
 function cleanValue(raw) {
   if (typeof raw !== "string") return "";
@@ -1571,28 +1575,82 @@ function query(request2, key) {
   }
 }
 function mountRoutes(ctx, runtime) {
-  const routes = buildRoutes(runtime);
-  if (tryFetchTransport(ctx, routes)) return;
-  if (tryWebServerTransport(ctx, routes)) return;
+  const routes = collapseRoutes(buildRoutes(runtime));
+  const state = { fetch: 0, webServer: false, mounted: /* @__PURE__ */ new Set(), errors: [] };
+  let reported = false;
+  const tryAll = (inner) => {
+    if (state.fetch === 0) state.fetch = tryFetchTransport(inner, routes, state);
+    if (state.fetch === 0 && !state.webServer) state.webServer = tryWebServerTransport(inner, routes, state);
+    if (reported || state.fetch === 0 && !state.webServer) return;
+    reported = true;
+    const via = [
+      state.fetch > 0 ? `connection.fetch ${state.fetch} \u6761` : "",
+      state.webServer ? `webServer ${WS_BASE}/*` : ""
+    ].filter(Boolean).join(" + ");
+    console.info(`${TAG} \u9762\u677F\u63A5\u53E3\u5DF2\u5C31\u7EEA\uFF08${via}\uFF09`);
+    bootLog(runtime, `ready: ${via}`);
+  };
+  tryAll(ctx);
   const inject2 = ctx.inject;
-  if (typeof inject2 === "function") {
-    inject2.call(ctx, ["connection"], (inner) => {
-      if (!tryFetchTransport(inner, routes)) tryWebServerTransport(inner, routes);
-    });
+  for (const dep of ["connection", "webServer"]) {
+    if (typeof inject2 !== "function") break;
+    try {
+      inject2.call(ctx, [dep], (inner) => {
+        try {
+          tryAll(inner);
+        } catch (error) {
+          bootLog(runtime, `inject(${dep}) \u6302\u8F7D\u5931\u8D25: ${messageOf(error)}`);
+        }
+      });
+    } catch (error) {
+      state.errors.push(`inject(${dep}): ${messageOf(error)}`);
+    }
   }
-  console.warn(`${TAG} \u5BBF\u4E3B\u65E2\u6CA1\u6709 connection.fetch.register \u4E5F\u6CA1\u6709 webServer\uFF0C\u9762\u677F\u53D6\u4E0D\u5230\u6570\uFF08\u5BF9\u8BDD\u4E0E\u5DE5\u5177\u4E0D\u53D7\u5F71\u54CD\uFF09`);
+  if (state.errors.length > 0) bootLog(runtime, `route-errors: ${state.errors.slice(0, 6).join(" | ")}`);
+  if (!reported) {
+    console.warn(`${TAG} \u5BBF\u4E3B\u7684 connection / webServer \u90FD\u8FD8\u6CA1\u5C31\u7EEA\uFF0C\u9762\u677F\u63A5\u53E3\u7B49\u5B83\u4EEC\u51FA\u73B0\u540E\u81EA\u52A8\u6302\u8F7D\uFF08\u5BF9\u8BDD\u4E0E\u5DE5\u5177\u4E0D\u53D7\u5F71\u54CD\uFF09`);
+    bootLog(runtime, "pending: connection/webServer \u5C1A\u672A\u5C31\u7EEA\uFF0C\u5DF2\u8BA2\u9605\u7B49\u5F85");
+  }
 }
-function tryFetchTransport(ctx, routes) {
+function messageOf(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+function bootLog(runtime, line) {
+  try {
+    const file = join3(runtime.store.root, "boot.log");
+    const stamp = (/* @__PURE__ */ new Date()).toISOString();
+    const existing = existsSync(file) ? readFileSync2(file, "utf8") : "";
+    const kept = existing.split("\n").filter(Boolean).slice(-40).join("\n");
+    writeFileSync(file, `${kept}${kept ? "\n" : ""}${stamp} ${line}
+`, "utf8");
+  } catch {
+  }
+}
+function tryFetchTransport(ctx, routes, state) {
   const connection = ctx.get("connection");
   const fetchObj = connection?.fetch;
   const register = fetchObj?.register?.bind(fetchObj);
-  if (typeof register !== "function") return false;
-  const collapsed = collapseRoutes(routes);
-  for (const route of collapsed) {
-    ctx.effect(() => register(route), `huashan-lungu: route ${route.path} ${route.methods.join(",")}`);
+  if (typeof register !== "function") return 0;
+  let count = 0;
+  for (const route of routes) {
+    if (state.mounted.has(route.path)) continue;
+    const methods = [...new Set(route.methods)];
+    try {
+      ctx.effect(() => {
+        const dispose = register({ ...route, methods, requestBody: "buffered" });
+        state.mounted.add(route.path);
+        return () => {
+          state.mounted.delete(route.path);
+          if (typeof dispose === "function") dispose();
+        };
+      }, `huashan-lungu: route ${route.path} ${methods.join(",")}`);
+      count += 1;
+    } catch (error) {
+      state.errors.push(`${route.path}: ${messageOf(error)}`);
+      console.warn(`${TAG} \u8DEF\u7531 ${route.path} \u6CE8\u518C\u88AB\u62D2\uFF1A${messageOf(error)}`);
+    }
   }
-  console.info(`${TAG} \u9762\u677F\u63A5\u53E3\u5DF2\u5C31\u7EEA\uFF08connection.fetch\uFF09\uFF1A${BASE}/* ${collapsed.length} \u6761`);
-  return true;
+  return count;
 }
 function collapseRoutes(routes) {
   const byPath = /* @__PURE__ */ new Map();
@@ -1627,7 +1685,7 @@ function collapseRoutes(routes) {
   }
   return out;
 }
-function tryWebServerTransport(ctx, routes) {
+function tryWebServerTransport(ctx, routes, state) {
   const webServer = ctx.get("webServer");
   if (!webServer || typeof webServer.register !== "function") return false;
   const table = /* @__PURE__ */ new Map();
@@ -1699,8 +1757,13 @@ function tryWebServerTransport(ctx, routes) {
       res.end(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : String(error) }));
     }
   };
-  ctx.effect(() => webServer.register({ kind: "prefix", path: WS_BASE, handler }), "huashan-lungu: webserver prefix");
-  console.info(`${TAG} \u9762\u677F\u63A5\u53E3\u5DF2\u5C31\u7EEA\uFF08webServer\uFF09\uFF1A${WS_BASE}/*`);
+  try {
+    ctx.effect(() => webServer.register({ kind: "prefix", path: WS_BASE, handler }), "huashan-lungu: webserver prefix");
+  } catch (error) {
+    state.errors.push(`webServer ${WS_BASE}: ${messageOf(error)}`);
+    console.warn(`${TAG} webServer \u524D\u7F00 ${WS_BASE} \u6CE8\u518C\u88AB\u62D2\uFF1A${messageOf(error)}`);
+    return false;
+  }
   return true;
 }
 function readNodeBody(req) {
@@ -2010,7 +2073,9 @@ function buildRoutes(runtime) {
        */
       path: `${BASE}/mcp/snippet`,
       methods: ["GET"],
-      requestBody: "none",
+      // 宿主只认 'buffered'：这是它 bridge 里的读取模式枚举，写 'none' 时
+      // 请求体读取器会拿到未知值。路由本身不读 body，用 'buffered' 更安全。
+      requestBody: "buffered",
       fetch: async () => {
         try {
           const servers = runtime.config.mcp.servers;
@@ -2295,9 +2360,9 @@ function sanitizeSettings(payload) {
 }
 
 // src/datasource/cx.ts
-import { existsSync, readFileSync as readFileSync2 } from "node:fs";
+import { existsSync as existsSync2, readFileSync as readFileSync3 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { join as join3 } from "node:path";
+import { join as join4 } from "node:path";
 function dateOf(value) {
   if (typeof value === "number" && Number.isFinite(value)) {
     const ms = value > 1e11 ? value : value * 1e3;
@@ -2326,9 +2391,9 @@ function readLocalKey() {
   const env = process.env.CXZQ_API_KEY;
   if (typeof env === "string" && env.startsWith("CXZQ_")) return env;
   try {
-    const path = join3(homedir2(), ".config", "caixin", "config.json");
-    if (!existsSync(path)) return "";
-    const raw = JSON.parse(readFileSync2(path, "utf8"));
+    const path = join4(homedir2(), ".config", "caixin", "config.json");
+    if (!existsSync2(path)) return "";
+    const raw = JSON.parse(readFileSync3(path, "utf8"));
     const key = raw.CXZQ_API_KEY;
     return typeof key === "string" ? key : "";
   } catch {
