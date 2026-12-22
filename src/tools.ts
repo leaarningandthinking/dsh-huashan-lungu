@@ -17,7 +17,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { SOURCE_LABEL } from './config.ts'
-import { parseInput } from './parse.ts'
+import { isValidCode, parseInput } from './parse.ts'
 import type { RunRecord } from './pipeline.ts'
 import { listMasters } from './prompts/masters.ts'
 import { buildStatus } from './routes.ts'
@@ -200,6 +200,7 @@ function analyzeTool(runtime: Runtime): ToolDefinition {
       '对一只股票、一批股票或一个持仓组合跑完整的「华山论股」流程：四位分析师（基本面/情绪/新闻/技术）并行 → 研究经理出分歧地图 → '
       + '投资大师圆桌辩论 2 轮 → 激进/保守双派风控审核 → 投资经理决策 → 报告摘要。'
       + '输入可以是单个代码（600519）、多个代码（600519 000858）或带仓位的持仓（每行「代码 名称 占比% 浮盈亏%」）。'
+      + '支持 A 股 6 位代码与港股 5 位代码（如 00700）；港股仅走东财公开接口，无千股千评数据。'
       + '会跑 1-5 分钟。用户说「论股」「诊断一下」「帮我看看这几只」时用它。',
     parameters: {
       type: 'object',
@@ -207,7 +208,7 @@ function analyzeTool(runtime: Runtime): ToolDefinition {
       properties: {
         input: {
           type: 'string',
-          description: '股票代码或持仓文本。单股用 600519；多只用空格/逗号分隔；持仓每行一只，可带占比与浮盈亏（如「600519 贵州茅台 30% +5.2%」）',
+          description: '股票代码或持仓文本。单股用 600519（港股 5 位如 00700）；多只用空格/逗号分隔；持仓每行一只，可带占比与浮盈亏（如「600519 贵州茅台 30% +5.2%」）',
         },
         masters: {
           type: 'array',
@@ -318,13 +319,13 @@ function quoteTool(runtime: Runtime): ToolDefinition {
     name: 'huashan_quote',
     label: '行情速览',
     description:
-      '取一只 A 股的数据速览（不跑模型、不消耗模型额度）：最新价与涨跌幅、估值、近四期财务摘要、近 60 日技术指标、千股千评情绪、最近新闻标题。'
+      '取一只 A 股或港股的数据速览（不跑模型、不消耗模型额度）：最新价与涨跌幅、估值、近四期财务摘要、近 60 日技术指标、情绪（港股无千股千评）、最近新闻标题。'
       + '用户只想「看一眼数据」而不是要完整论股时用它；要完整研判用 huashan_analyze。',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        code: { type: 'string', description: '6 位 A 股代码，例如 600519' },
+        code: { type: 'string', description: 'A 股 6 位代码（如 600519）或港股 5 位代码（如 00700）' },
       },
       required: ['code'],
     },
@@ -351,7 +352,7 @@ function quoteTool(runtime: Runtime): ToolDefinition {
     },
     async execute(args) {
       const code = typeof args.code === 'string' ? args.code.trim() : ''
-      if (!/^\d{6}$/.test(code)) throw new Error('code 必须是 6 位 A 股代码，例如 600519')
+      if (!isValidCode(code)) throw new Error('code 必须是 A 股 6 位（如 600519）或港股 5 位（如 00700）代码')
       const data = await runtime.registry.collect(code, { days: 60, newsLimit: 8 })
       const quote = data.quote
       const latest = data.finance[0]
@@ -362,10 +363,10 @@ function quoteTool(runtime: Runtime): ToolDefinition {
       return {
         code,
         name: data.name || code,
-        price: quote ? `${fmt(quote.price)} 元（${quote.changePct === null ? '—' : `${quote.changePct >= 0 ? '+' : ''}${quote.changePct.toFixed(2)}%`}）` : '未取到',
+        price: quote ? `${fmt(quote.price)} ${quote.currency === 'HKD' ? '港元' : '元'}（${quote.changePct === null ? '—' : `${quote.changePct >= 0 ? '+' : ''}${quote.changePct.toFixed(2)}%`}）` : '未取到',
         changePct: fmt(quote?.changePct, 2, '%'),
         valuation: quote
-          ? `PE ${fmt(quote.pe)} / PB ${fmt(quote.pb)} / 市值 ${quote.marketCap === null ? '—' : `${(quote.marketCap / 1e8).toFixed(0)} 亿`}${quote.industry ? ` / 行业 ${quote.industry}` : ''}`
+          ? `PE ${fmt(quote.pe)} / PB ${fmt(quote.pb)} / 市值 ${quote.marketCap === null ? '—' : `${(quote.marketCap / 1e8).toFixed(0)} 亿${quote.currency === 'HKD' ? '港元' : ''}`}${quote.industry ? ` / 行业 ${quote.industry}` : ''}`
           : '未取到',
         finance: latest
           ? `${latest.periodName || latest.period}：营收 ${fmt((latest.revenue ?? 0) / 1e8)} 亿（同比 ${fmt(latest.revenueYoy, 1, '%')}）、归母净利 ${fmt((latest.netProfit ?? 0) / 1e8)} 亿（同比 ${fmt(latest.netProfitYoy, 1, '%')}）、ROE ${fmt(latest.roe, 1, '%')}、资产负债率 ${fmt(latest.debtRatio, 1, '%')}`

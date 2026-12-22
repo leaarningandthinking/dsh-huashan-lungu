@@ -12,6 +12,7 @@
  * 只靠 store 的「同文件写入排队」不够——两个请求各自读到旧列表，后写的会把先写的吃掉。
  */
 import type { Store } from './store.ts'
+import { isValidCode } from './symbol.ts'
 
 /** 上限：12 只。再多一屏放不下，也会把「最近」变成「历史」。 */
 export const RECENT_LIMIT = 12
@@ -76,7 +77,7 @@ function normalize(file: RecentFile | null): RecentItem[] {
     if (!raw || typeof raw !== 'object') continue
     const item = raw as Partial<RecentItem>
     const code = text(item.code)
-    if (!/^\d{6}$/.test(code) || seen.has(code)) continue
+    if (!isValidCode(code) || seen.has(code)) continue
     seen.add(code)
     const name = text(item.name)
     out.push({
@@ -121,7 +122,7 @@ export async function touchRecent(
     const now = new Date().toISOString()
     for (const raw of incoming) {
       const code = text(raw.code)
-      if (!/^\d{6}$/.test(code)) continue
+      if (!isValidCode(code)) continue
       const prev = byCode.get(code)
       const kinds = new Set<RecentKind>(prev?.kinds ?? [])
       for (const kind of raw.kinds ?? []) {

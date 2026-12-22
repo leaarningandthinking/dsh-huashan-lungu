@@ -13,6 +13,7 @@
  */
 import type { ResolvedConfig, SourceId } from '../config.ts'
 import { SOURCE_LABEL } from '../config.ts'
+import { isHkCode } from '../symbol.ts'
 import { CxProvider } from './cx.ts'
 import { buildTechnical, EmProvider, isMarketSignal } from './em.ts'
 import { McpProvider } from './mcp.ts'
@@ -116,9 +117,15 @@ export class DataRegistry {
     const newsLimit = options.newsLimit ?? 10
     const maxAge = options.maxAgeMs
     const skip = new Set(options.skip ?? [])
-    const providers = this.providers()
+    // 港股只走东财公开接口：财信网关与 MCP（通常是同一后端）目前只认 A 股 6 位代码，
+    // 把 5 位港股代码丢过去要么查无此票、要么被当成别的标的，不如不让它们碰。
+    const hk = isHkCode(code)
+    const providers = hk ? [this.em] : this.providers()
     const warnings: string[] = []
     const sources: Record<string, SourceId> = {}
+    if (hk) {
+      warnings.push('港股口径：行情与市值单位为港元（HKD）；PE 由最新价 ÷ 最近报告期 EPS(TTM) 折算；财报金额按公司披露货币计价；港股无「销售收现」科目，现金流质量以「经营现金流 ÷ 营业收入」和「经营现金流 ÷ 净利润」两个口径替代收现比')
+    }
 
     let quote: Quote | null = null
     for (const provider of providers) {
@@ -170,7 +177,10 @@ export class DataRegistry {
     }
 
     let sentiment: Sentiment | null = null
-    for (const provider of skip.has('sentiment') ? [] : providers) {
+    if (hk && !skip.has('sentiment')) {
+      warnings.push('港股无千股千评（情绪）数据；情绪分析仅基于交易情绪资讯')
+    }
+    for (const provider of skip.has('sentiment') || hk ? [] : providers) {
       try {
         const got = await this.cached(`sentiment:${provider.id}:${code}`, TTL.sentiment, maxAge, () => provider.sentiment(code))
         if (got) {
@@ -204,7 +214,7 @@ export class DataRegistry {
     if (!quote) missing.push('行情')
     if (!technical) missing.push('日线/技术指标')
     if (finance.length === 0 && !skip.has('finance')) missing.push('财务')
-    if (!sentiment && !skip.has('sentiment')) missing.push('情绪')
+    if (!sentiment && !skip.has('sentiment') && !hk) missing.push('情绪')
     if (news.length === 0 && !skip.has('news')) missing.push('新闻')
     if (missing.length > 0) warnings.push(`本次未取到：${missing.join('、')}（相关段落必须写明缺失，不得推测）`)
 

@@ -17,6 +17,7 @@
  */
 import type { SourceId } from '../config.ts'
 import { SOURCE_LABEL } from '../config.ts'
+import { isHkCode } from '../symbol.ts'
 import type {
   Bar, FinancePeriod, NewsItem, Provider, ProviderContext, Quote, Sentiment, StockData, SymbolHit, Technical,
 } from './types.ts'
@@ -34,15 +35,17 @@ export function isMarketSignal(text: string): boolean {
   return MARKET_SIGNAL_KEYWORDS.some(keyword => text.includes(keyword))
 }
 
-/** 6 位数字 → 东财 secid。沪市 1，深市/北交所 0。 */
+/** 代码 → 东财 secid。港股固定 116；A 股沪市 1，深市/北交所 0。 */
 export function secid(code: string): string {
+  if (isHkCode(code)) return `116.${code}`
   const head = code[0]
   const market = head === '6' || head === '9' ? '1' : '0'
   return `${market}.${code}`
 }
 
-/** 沪市 → SH600519（F10 接口要这个形态）。 */
+/** 沪市 → SH600519（F10 接口要这个形态）；港股 → 00700.HK。 */
 export function secucode(code: string): string {
+  if (isHkCode(code)) return `${code}.HK`
   const head = code[0]
   const suffix = head === '6' || head === '9' ? 'SH' : head === '4' || head === '8' ? 'BJ' : 'SZ'
   return `${code}.${suffix}`
@@ -71,11 +74,11 @@ async function getJson<T>(url: string, timeoutMs: number, referer?: string): Pro
   }
 }
 
-/** 东财价格类字段统一除以 100；缺失/停牌时东财给 "-" 或 0，都当缺失。 */
-function price(value: unknown): number | null {
+/** 东财价格类字段统一除以 100；缺失/停牌时东财给 "-" 或 0，都当缺失。港股按 1000（3 位小数）。 */
+function price(value: unknown, scale = 100): number | null {
   const n = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(n) || n === 0) return null
-  return n / 100
+  return n / scale
 }
 
 function num(value: unknown): number | null {
@@ -113,37 +116,54 @@ export class EmProvider implements Provider {
   }
 
   async quote(code: string): Promise<Quote | null> {
+    const hk = isHkCode(code)
     // f43 最新价 / f44 最高 / f45 最低 / f46 今开 / f60 昨收 / f170 涨跌幅
-    // f168 换手 / f162 PE / f167 PB / f116 总市值 / f127 行业
-    const fields = 'f43,f44,f45,f46,f57,f58,f60,f116,f127,f162,f167,f168,f170'
+    // f168 换手 / f162 PE / f167 PB / f116 总市值 / f127 行业 / f59 价格小数位
+    const fields = 'f43,f44,f45,f46,f57,f58,f59,f60,f116,f127,f162,f167,f168,f170'
     const url = `https://push2.eastmoney.com/api/qt/stock/get?secid=${secid(code)}&fields=${fields}`
     const body = await getJson<Push2Quote>(url, this.ctx.timeoutMs)
     const row = body.data
     if (!row) return null
     const name = typeof row.f58 === 'string' ? row.f58 : ''
     if (name === '') return null
+    // 港股价格 3 位小数（f59=3），A 股 2 位（f59=2）。拿不到 f59 时按市场默认值。
+    const digits = num(row.f59)
+    const scale = digits !== null && digits >= 0 && digits <= 4 ? 10 ** digits : hk ? 1000 : 100
     // 非交易时段（含盘前、停牌）东财会把最新价给成占位符 "-"，此时 f43 为 null。
     // 这不是「这只票没数据」，而是「这一刻没有成交价」——回落到昨收并标注出来，
     // 总比面板空白、整块降级到下一个数据源要诚实。
-    const live = price(row.f43)
-    const prevClose = price(row.f60)
+    const live = price(row.f43, scale)
+    const prevClose = price(row.f60, scale)
     const priceValue = live ?? prevClose
     const stale = live === null && prevClose !== null
+
+    let pe = price(row.f162)
+    if (hk && pe === null && priceValue !== null) {
+      // 东财行情接口对港股不给 PE（实测 00700 / 00005 的 f162 都是 0），
+      // 用最近报告期的 EPS(TTM) 按最新价折算；取不到就保持 null，绝不拍一个数。
+      try {
+        const rows = await this.hkMain(code, 'EPS_TTM', 1)
+        const eps = num(rows[0]?.EPS_TTM)
+        if (eps !== null && eps > 0) pe = Math.round((priceValue / eps) * 100) / 100
+      } catch { /* 估值字段缺失不影响行情 */ }
+    }
+
     return {
       code,
       name,
       price: priceValue,
       // 没有成交价就没有当日涨跌幅。这里必须是 null，不能用 0 冒充「平盘」。
       changePct: live === null ? null : price(row.f170),
-      open: price(row.f46),
-      high: price(row.f44),
-      low: price(row.f45),
+      open: price(row.f46, scale),
+      high: price(row.f44, scale),
+      low: price(row.f45, scale),
       prevClose,
       turnover: price(row.f168),
-      pe: price(row.f162),
+      pe,
       pb: price(row.f167),
       marketCap: num(row.f116),
       industry: typeof row.f127 === 'string' && row.f127 !== '-' ? row.f127 : null,
+      currency: hk ? 'HKD' : 'CNY',
       priceNote: stale ? '非交易时段，价格取昨收' : undefined,
       fetchedAt: new Date().toISOString(),
       source: 'em',
@@ -189,6 +209,7 @@ export class EmProvider implements Provider {
    * 只保留最近 8 期：投研研判看同比与趋势足够，再多只会把提示词撑爆。
    */
   async finance(code: string): Promise<FinancePeriod[]> {
+    if (isHkCode(code)) return this.hkFinance(code)
     const [main, balance, cashflow] = await Promise.all([
       this.financeMain(code),
       this.financeTable(code, 'RPT_F10_FINANCE_GBALANCE', 'REPORT_DATE,TOTAL_ASSETS,TOTAL_LIABILITIES,TOTAL_EQUITY'),
@@ -266,12 +287,76 @@ export class EmProvider implements Provider {
   }
 
   /**
+   * 港股 F10 主要指标（RPT_HKF10_FN_MAININDICATOR）。
+   *
+   * 与 A 股三张表不同，港股这个接口一张表就把利润、现金流、偿债、每股、估值
+   * 全带出来了，且按报告期倒序分页。财信网关与 MCP 目前只认 A 股，港股固定走这里。
+   */
+  private async hkMain(code: string, columns: string, pageSize: number): Promise<Array<Record<string, unknown>>> {
+    const params = new URLSearchParams({
+      reportName: 'RPT_HKF10_FN_MAININDICATOR',
+      columns,
+      filter: `(SECUCODE="${secucode(code)}")`,
+      pageNumber: '1',
+      pageSize: String(pageSize),
+      sortTypes: '-1',
+      sortColumns: 'REPORT_DATE',
+    })
+    const url = `https://datacenter.eastmoney.com/securities/api/data/v1/get?${params.toString()}`
+    const body = await getJson<{ result?: { data?: Array<Record<string, unknown>> } | null }>(
+      url,
+      this.ctx.timeoutMs,
+      'https://emweb.securities.eastmoney.com/',
+    )
+    return body.result?.data ?? []
+  }
+
+  private async hkFinance(code: string): Promise<FinancePeriod[]> {
+    const rows = await this.hkMain(code, [
+      'REPORT_DATE', 'REPORT_TYPE',
+      'OPERATE_INCOME', 'OPERATE_INCOME_YOY',
+      'HOLDER_PROFIT', 'HOLDER_PROFIT_YOY',
+      'GROSS_PROFIT_RATIO', 'NET_PROFIT_RATIO', 'ROE_AVG', 'DEBT_ASSET_RATIO',
+      'NETCASH_OPERATE', 'BASIC_EPS', 'BPS', 'TOTAL_ASSETS', 'TOTAL_LIABILITIES',
+    ].join(','), 8)
+
+    const out: FinancePeriod[] = []
+    for (const row of rows) {
+      const period = str(row.REPORT_DATE).slice(0, 10)
+      if (period === '') continue
+      out.push({
+        period,
+        periodName: str(row.REPORT_TYPE),
+        revenue: num(row.OPERATE_INCOME),
+        revenueYoy: num(row.OPERATE_INCOME_YOY),
+        netProfit: num(row.HOLDER_PROFIT),
+        netProfitYoy: num(row.HOLDER_PROFIT_YOY),
+        roe: num(row.ROE_AVG),
+        grossMargin: num(row.GROSS_PROFIT_RATIO),
+        netMargin: num(row.NET_PROFIT_RATIO),
+        debtRatio: num(row.DEBT_ASSET_RATIO),
+        ocf: num(row.NETCASH_OPERATE),
+        // 港股没有 A 股口径的「销售商品、提供劳务收到的现金」标准化科目，
+        // 不拿别的科目硬顶收现比；现金流质量由卡片用「经营现金流 ÷ 营业收入」替代。
+        cashFromSales: null,
+        eps: num(row.BASIC_EPS),
+        bps: num(row.BPS),
+        totalAssets: num(row.TOTAL_ASSETS),
+        totalLiabilities: num(row.TOTAL_LIABILITIES),
+      })
+    }
+    return out.sort((a, b) => (a.period < b.period ? 1 : -1)).slice(0, 8)
+  }
+
+  /**
    * 情绪：千股千评（RPT_DMSK_TS_STOCKNEW）。
    * 这是原项目 stock_comment_em 的同源接口，字段名不一样但含义一一对应：
    *   ORG_PARTICIPATE → 机构参与度   FOCUS → 关注指数
    *   PRIME_COST     → 主力成本     PRIME_INFLOW → 主力净流入
    */
   async sentiment(code: string): Promise<Sentiment | null> {
+    // 千股千评只有 A 股口径（实测港股 filter SECURITY_CODE=00700 返回空）。
+    if (isHkCode(code)) return null
     const filter = encodeURIComponent(`(SECURITY_CODE="${code}")`)
     const url = 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_DMSK_TS_STOCKNEW'
       + `&columns=ALL&filter=${filter}&pageNumber=1&pageSize=1&source=WEB&client=WEB`
@@ -348,14 +433,21 @@ export class EmProvider implements Provider {
       QuotationCodeTable?: { Data?: Array<Record<string, unknown>> | null }
     }>(url, this.ctx.timeoutMs, 'https://www.eastmoney.com/')
     const rows = body.QuotationCodeTable?.Data ?? []
-    return rows
-      .map(row => ({
-        code: str(row.Code),
-        name: str(row.Name),
-        market: str(row.SecurityTypeName) || str(row.Classify),
-      }))
-      .filter(hit => /^\d{6}$/.test(hit.code))
-      .slice(0, limit)
+    const out: SymbolHit[] = []
+    for (const row of rows) {
+      const code = str(row.Code)
+      const name = str(row.Name)
+      const market = str(row.SecurityTypeName) || str(row.Classify)
+      const type = str(row.SecurityType)
+      // A 股维持原来的 6 位口径；港股只收正股（SecurityType=19），
+      // 否则搜「腾讯」会混进窝轮/牛熊证（也是 5 位、市场名同样写港股）。
+      const isAShare = /^\d{6}$/.test(code)
+      const isHkStock = /^\d{5}$/.test(code) && market === '港股' && type === '19'
+      if (!isAShare && !isHkStock) continue
+      out.push({ code, name, market })
+      if (out.length >= limit) break
+    }
+    return out
   }
 }
 

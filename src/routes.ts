@@ -35,7 +35,7 @@ import { listMasters } from './prompts/masters.ts'
 import { deleteCustomMaster, saveCustomMaster } from './custom-masters.ts'
 import { buildShortReport } from './short.ts'
 import { buildShortContext, buildShortPrompt, detectConflicts, fallbackShortText, subjectOf } from './short-ai.ts'
-import { parseInput } from './parse.ts'
+import { isValidCode, parseInput } from './parse.ts'
 import { clearRecent, listRecent, removeRecent, touchRecent } from './recent.ts'
 import type { Runtime } from './runtime.ts'
 import type { ShortSubject } from './short-ai.ts'
@@ -632,7 +632,7 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
             return ok({ items: [] })
           }
           const code = typeof payload.remove === 'string' ? payload.remove.trim() : ''
-          if (!/^\d{6}$/.test(code)) return bad('需要 clear=true 或 remove=<6 位代码>')
+          if (!isValidCode(code)) return bad('需要 clear=true 或 remove=<股票代码>')
           return ok({ items: await removeRecent(runtime.store, code) })
         } catch (error) {
           return fail(error)
@@ -647,7 +647,7 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
         try {
           const code = query(request, 'code')
           if (code === undefined) return bad('缺少 code')
-          if (!/^\d{6}$/.test(code)) return bad('code 必须是 6 位 A 股代码')
+          if (!isValidCode(code)) return bad('code 必须是 A 股 6 位或港股 5 位代码')
           return ok(await runtime.registry.collect(code, { days: 60, newsLimit: 6 }))
         } catch (error) {
           return fail(error)
@@ -662,7 +662,7 @@ function buildRoutes(runtime: Runtime): FetchRoute[] {
         try {
           const code = query(request, 'code')
           if (code === undefined) return bad('缺少 code')
-          if (!/^\d{6}$/.test(code)) return bad('code 必须是 6 位 A 股代码')
+          if (!isValidCode(code)) return bad('code 必须是 A 股 6 位或港股 5 位代码')
           // 短线只需要行情 + 日线：不取新闻与财务，别为了一张观察卡去拉四块数据。
           // 320 根日线 ≈ 15 个月：够算 MA120、120 日区间，以及约 65 根周线（周 MA60 不至于缺）。
           const data = await runtime.registry.collect(code, { days: 320, newsLimit: 0, skip: ['finance', 'news', 'sentiment'] })

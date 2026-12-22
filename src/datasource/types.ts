@@ -18,6 +18,8 @@ export interface Quote {
   pb: number | null
   /** 总市值（元） */
   marketCap: number | null
+  /** 计价货币：A 股 CNY，港股 HKD。卡片按此选「元 / 港元」 */
+  currency?: 'CNY' | 'HKD'
   /** 行业名（东财口径）；拿不到为 null，不要编 */
   industry: string | null
   /** 价格口径说明（如「非交易时段，价格取昨收」）；正常行情为 undefined */

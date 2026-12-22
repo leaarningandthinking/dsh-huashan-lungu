@@ -932,13 +932,13 @@ function parseSymbols(text) {
     out.push({ code: code, rest: rest || '' })
   }
   String(text || '').split(/\n/).forEach(function (line) {
-    var head = line.match(/^\s*(\d{6})\b\s*(.*)$/)
+    var head = line.match(/^\s*(\d{5,6})\b\s*(.*)$/)
     if (head) {
       push(head[1], head[2].trim())
       line = line.replace(head[0], '')
     }
     line.trim().split(/\s+/).forEach(function (token) {
-      if (/^\d{6}$/.test(token)) push(token, '')
+      if (/^\d{5,6}$/.test(token)) push(token, '')
     })
   })
   return out
@@ -1009,7 +1009,7 @@ function SymbolSearch(props) {
     h('input', {
       className: 'hl-input',
       value: q,
-      placeholder: '搜代码或名称：600519 / 茅台（↑↓ 选，回车确认）',
+      placeholder: '搜代码或名称：600519 / 00700 / 茅台（↑↓ 选，回车确认）',
       spellCheck: false,
       onFocus: function () { setOpen(true) },
       onBlur: function () { setTimeout(function () { setOpen(false) }, 120) },
@@ -1034,7 +1034,7 @@ function SymbolSearch(props) {
     open && q.trim() !== ''
       ? h('div', { className: 'hl-suggest' },
           hits.length === 0
-            ? h('div', { className: 'hl-suggest-empty' }, busy ? '搜索中…' : '没有匹配，试试 6 位代码')
+            ? h('div', { className: 'hl-suggest-empty' }, busy ? '搜索中…' : '没有匹配，A 股 6 位 / 港股 5 位代码')
             : hits.map(function (hit, index) {
                 return h('div', {
                   key: 'hit-' + hit.code,

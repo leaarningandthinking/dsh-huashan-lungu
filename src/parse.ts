@@ -15,6 +15,7 @@
  *                                → 持仓（多行）
  */
 import type { Holding } from './prompts/card.ts'
+import { exchangeOf, isHkCode, isValidCode } from './symbol.ts'
 
 export type Mode = 'single' | 'batch' | 'portfolio'
 
@@ -25,30 +26,27 @@ export interface ParsedInput {
   warnings: string[]
 }
 
-const CODE_RE = /^\d{6}$/
+export { exchangeOf, isHkCode, isValidCode }
 
-/** 沪 6/9、深 0/3、北 4/8。 */
-export function exchangeOf(code: string): 'sh' | 'sz' | 'bj' | null {
-  const head = code[0]
-  if (head === '6' || head === '9') return 'sh'
-  if (head === '0' || head === '3') return 'sz'
-  if (head === '4' || head === '8') return 'bj'
-  return null
-}
-
-export function isValidCode(code: string): boolean {
-  return CODE_RE.test(code) && exchangeOf(code) !== null
-}
-
-/** 从任意文本里抠出 6 位代码（含「茅台600519」这种没空格的写法）。 */
-function findCode(text: string): string | null {
-  const matches = text.match(/(?:^|[^\d])(\d{6})(?:[^\d]|$)/g)
-  if (!matches) return null
-  for (const raw of matches) {
-    const code = raw.replace(/\D/g, '')
-    if (isValidCode(code)) return code
+/**
+ * 从文本里抠出所有合法代码：A 股 6 位、港股 5 位。
+ *
+ * 先匹配 6 位再匹配 5 位，且两侧都不许紧挨数字——否则「600519」会被截出
+ * 「60051」当成港股，那是一个完全不同的标的。含「茅台600519」「00700.HK」
+ * 「hk00700」这类没空格/带后缀的写法。
+ */
+function codesIn(text: string): string[] {
+  const out: string[] = []
+  for (const match of text.matchAll(/(?<!\d)(?:\d{6}|\d{5})(?!\d)/g)) {
+    const code = match[0]
+    if (isValidCode(code)) out.push(code)
   }
-  return null
+  return out
+}
+
+/** 从任意文本里抠出第一个合法代码。 */
+function findCode(text: string): string | null {
+  return codesIn(text)[0] ?? null
 }
 
 function parseRatio(text: string): number | null {
@@ -108,9 +106,7 @@ export function parseInput(raw: string): ParsedInput {
 
   for (const line of lines) {
     // 一行里塞多个代码（"600519 000858"）时按 batch 处理，逐个拆开。
-    const codes = [...line.matchAll(/\d{6}/g)]
-      .map(m => m[0])
-      .filter(isValidCode)
+    const codes = codesIn(line)
     if (codes.length >= 2) {
       for (const code of codes) {
         if (seen.has(code)) continue
@@ -134,7 +130,7 @@ export function parseInput(raw: string): ParsedInput {
   }
 
   if (holdings.length === 0) {
-    return { mode: 'single', holdings: [], warnings: warnings.length > 0 ? warnings : ['没有找到有效的 6 位股票代码'] }
+    return { mode: 'single', holdings: [], warnings: warnings.length > 0 ? warnings : ['没有找到有效的股票代码（A 股 6 位，港股 5 位）'] }
   }
 
   const hasPosition = holdings.some(h => h.weight !== null && h.weight !== undefined)

@@ -11,6 +11,7 @@
  *   · 每条结论都带依据数值，方便自己复核
  */
 import type { StockData, Technical } from './datasource/types.ts'
+import { isHkCode } from './symbol.ts'
 
 export type Tone = 'good' | 'warn' | 'neutral'
 
@@ -179,7 +180,7 @@ function judgeVolume(summary: Technical['summary']) {
   }
 }
 
-function buildLevels(summary: Technical['summary'], stage: { high: number | null; low: number | null; window: number }, price: number | null): ShortLevel[] {
+function buildLevels(summary: Technical['summary'], stage: { high: number | null; low: number | null; window: number }, price: number | null, unit: string): ShortLevel[] {
   const out: ShortLevel[] = []
   const push = (label: string, value: number | null, kind: ShortLevel['kind'], from: ShortLevel['from']) => {
     if (value === null || !Number.isFinite(value) || value <= 0) return
@@ -199,8 +200,8 @@ function buildLevels(summary: Technical['summary'], stage: { high: number | null
   const step = ref >= 500 ? 50 : ref >= 100 ? 10 : ref >= 20 ? 5 : 1
   const lower = Math.floor(ref / step) * step
   const upper = Math.ceil(ref / step) * step
-  if (lower > 0 && Math.abs(ref - lower) / ref <= 0.05) push(`${lower} 元关口`, lower, 'support', '整数关口')
-  if (Math.abs(upper - ref) / ref <= 0.05) push(`${upper} 元关口`, upper, 'resistance', '整数关口')
+  if (lower > 0 && Math.abs(ref - lower) / ref <= 0.05) push(`${lower} ${unit}关口`, lower, 'support', '整数关口')
+  if (Math.abs(upper - ref) / ref <= 0.05) push(`${upper} ${unit}关口`, upper, 'resistance', '整数关口')
 
   return out
     .filter(item => item.kind === 'reference' || near(item.value) || item.from === '整数关口')
@@ -293,7 +294,8 @@ export function buildShortReport(data: StockData): ShortReport {
   const stage = judgeStage(summary, technical.series)
   const momentum = judgeMomentum(summary)
   const volume = judgeVolume(summary)
-  const levels = buildLevels(summary, stage, price)
+  const unit = isHkCode(data.code) ? '港元' : '元'
+  const levels = buildLevels(summary, stage, price, unit)
   const plan = buildPlan({ trend, stage, momentum, volume, levels, price })
 
   if (!volume.available && !warnings.some(item => item.includes('量能'))) {

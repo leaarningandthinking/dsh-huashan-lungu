@@ -8,6 +8,7 @@
 import type { AnalystRole, RiskRole } from './analysts.ts'
 import { ANALYST_LABELS } from './analysts.ts'
 import type { FinancePeriod, StockData } from '../datasource/types.ts'
+import { isHkCode } from '../symbol.ts'
 
 export interface Holding {
   code: string
@@ -20,12 +21,17 @@ export interface Holding {
 
 const DASH = '—'
 
-function money(value: number | null | undefined): string {
+function money(value: number | null | undefined, unit = '元'): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return DASH
   const abs = Math.abs(value)
-  if (abs >= 1e8) return `${(value / 1e8).toFixed(2)} 亿元`
-  if (abs >= 1e4) return `${(value / 1e4).toFixed(2)} 万元`
-  return value.toFixed(2)
+  if (abs >= 1e8) return `${(value / 1e8).toFixed(2)} 亿${unit}`
+  if (abs >= 1e4) return `${(value / 1e4).toFixed(2)} 万${unit}`
+  return `${value.toFixed(2)}${unit === '' ? '' : ` ${unit}`}`
+}
+
+/** 报价单位：港股用港元，A 股用元（财报金额另算，港股按披露货币不硬标）。 */
+function unitOf(code: string): string {
+  return isHkCode(code) ? '港元' : '元'
 }
 
 function num(value: number | null | undefined, digits = 2): string {
@@ -56,15 +62,19 @@ function fundamentalCard(stock: StockData): string {
   if (!quote && finance.length === 0) return `# 基本面数据卡片 · ${stock.name}（${stock.code}）\n\n（基本面数据暂时拉不到）`
 
   const parts: string[] = [`# 基本面数据卡片 · ${stock.name}（${stock.code}）`, '']
+  const quoteUnit = unitOf(stock.code)
+  // 港股财报金额按公司披露货币（人民币/港元/美元都有），不硬标「元」也不硬标「港元」，
+  // 只在数据质量提示里说明；A 股照旧标元。
+  const financeUnit = isHkCode(stock.code) ? '' : '元'
   if (quote) {
     parts.push(`## 当前估值（${new Date(quote.fetchedAt).toLocaleString('zh-CN', { hour12: false })} · ${quote.source === 'mcp' ? '自有 MCP' : '东财直连'}）`)
-    parts.push(`- 最新价: ${num(quote.price)} 元`)
+    parts.push(`- 最新价: ${num(quote.price)} ${quoteUnit}`)
     // 价格口径必须说清：非交易时段拿到的是昨收，若被当成现价去算买卖点，结论就错了。
     if (quote.priceNote) parts.push(`- 价格口径: ${quote.priceNote}（不得当作盘中成交价使用）`)
     parts.push(`- 涨跌幅: ${signedPct(quote.changePct)}`)
     parts.push(`- 市盈率 PE: ${num(quote.pe)}`)
     parts.push(`- 市净率 PB: ${num(quote.pb)}`)
-    parts.push(`- 总市值: ${money(quote.marketCap)}`)
+    parts.push(`- 总市值: ${money(quote.marketCap, quoteUnit)}`)
     parts.push(`- 换手率: ${pct(quote.turnover)}`)
     if (quote.industry) parts.push(`- 所属行业: ${quote.industry}`)
     parts.push('')
@@ -80,15 +90,15 @@ function fundamentalCard(stock: StockData): string {
     parts.push('')
     parts.push('### 利润表')
     for (const period of recent) {
-      parts.push(`- ${period.periodName || period.period}: 营业收入 ${money(period.revenue)}（同比 ${signedPct(period.revenueYoy)}）`
-        + `；归母净利润 ${money(period.netProfit)}（同比 ${signedPct(period.netProfitYoy)}）`
+      parts.push(`- ${period.periodName || period.period}: 营业收入 ${money(period.revenue, financeUnit)}（同比 ${signedPct(period.revenueYoy)}）`
+        + `；归母净利润 ${money(period.netProfit, financeUnit)}（同比 ${signedPct(period.netProfitYoy)}）`
         + `；毛利率 ${pct(period.grossMargin)}；净利率 ${pct(period.netMargin)}`)
     }
     parts.push('')
     parts.push('### 现金流与偿债')
     for (const period of recent) {
-      parts.push(`- ${period.periodName || period.period}: 经营现金流净额 ${money(period.ocf)}`
-        + `；销售收现 ${money(period.cashFromSales)}`
+      parts.push(`- ${period.periodName || period.period}: 经营现金流净额 ${money(period.ocf, financeUnit)}`
+        + (period.cashFromSales !== null ? `；销售收现 ${money(period.cashFromSales, financeUnit)}` : '')
         + `；资产负债率 ${pct(period.debtRatio)}`)
     }
     parts.push('')
@@ -98,14 +108,42 @@ function fundamentalCard(stock: StockData): string {
     }
     parts.push('')
 
-    // 收现比：经营现金流质量最直接的一眼
+    // 现金流质量：A 股看收现比（销售收现 ÷ 营业收入）；港股没有销售收现科目，
+    // 用经营现金流净额 ÷ 营业收入替代，指标名直接写清楚分子口径。
+    const hk = isHkCode(stock.code)
     const ratioRows = recent
-      .filter(period => period.cashFromSales !== null && period.revenue !== null && period.revenue !== 0)
-      .map(period => `${period.periodName || period.period} ${(((period.cashFromSales ?? 0) / (period.revenue ?? 1)) * 100).toFixed(1)}%`)
+      .filter(period => (hk ? period.ocf !== null : period.cashFromSales !== null) && period.revenue !== null && period.revenue !== 0)
+      .map(period => {
+        const numerator = hk ? period.ocf : period.cashFromSales
+        return `${period.periodName || period.period} ${(((numerator ?? 0) / (period.revenue ?? 1)) * 100).toFixed(1)}%`
+      })
     if (ratioRows.length > 0) {
-      parts.push('### 收现比（销售收现 ÷ 营业收入）')
+      parts.push(hk ? '### 经营现金流 / 营业收入' : '### 收现比（销售收现 ÷ 营业收入）')
       parts.push(`- ${ratioRows.join('；')}`)
       parts.push('')
+    }
+
+    // 港股加看现金含量：经营现金流净额 ÷ 归母净利润，覆盖卡片展示的全部近 4 期。
+    // 两种失真情形都保留该期并标「不适用」，避免模型把失真的百分比当成真实信号：
+    //   1) 净利润 ≤ 0：亏损或零利润让比值变负、失去分母意义；
+    //   2) 经营现金流 < 0：利润为正但现金流出，比值同样为负，且原因与亏损不同。
+    if (hk) {
+      const profitRows = recent
+        .filter(period => period.ocf !== null && period.netProfit !== null)
+        .map(period => {
+          const label = period.periodName || period.period
+          const netProfit = period.netProfit ?? 0
+          const ocf = period.ocf ?? 0
+          if (netProfit <= 0) return `${label} 不适用（净利润${netProfit < 0 ? '为负' : '为零'}）`
+          if (ocf < 0) return `${label} 不适用（经营现金流为负）`
+          return `${label} ${((ocf / netProfit) * 100).toFixed(1)}%`
+        })
+      if (profitRows.length > 0) {
+        parts.push('### 经营现金流 / 净利润')
+        parts.push(`- ${profitRows.join('；')}`)
+        parts.push('- 注：净利润 ≤ 0 或经营现金流为负的期次比值不具解释力，标为不适用')
+        parts.push('')
+      }
     }
   }
 
@@ -126,12 +164,14 @@ function sentimentCard(stock: StockData): string {
   const parts: string[] = [`# 情绪数据卡片 · ${stock.name}（${stock.code}）`, '']
   const s = stock.sentiment
   if (!s) {
-    parts.push('（情绪数据暂时拉不到）')
+    parts.push(isHkCode(stock.code)
+      ? '（港股无千股千评指标；情绪面仅依据下方交易情绪资讯判断）'
+      : '（情绪数据暂时拉不到）')
   } else {
     parts.push('## 千股千评指标')
     parts.push(`- 机构参与度: ${s.institutionParticipation === null ? DASH : `${(s.institutionParticipation * 100).toFixed(2)}%`}`)
     parts.push(`- 关注指数: ${num(s.attentionIndex, 1)}`)
-    parts.push(`- 主力成本: ${num(s.mainCost)} 元`)
+    parts.push(`- 主力成本: ${num(s.mainCost)} ${unitOf(stock.code)}`)
     parts.push(`- 主力净流入: ${money(s.mainNetInflow)}`)
     parts.push(`- 综合得分: ${num(s.score, 1)}${s.rank === null ? '' : `（人气排名 ${s.rank}）`}`)
     parts.push(`- 当日涨跌幅: ${signedPct(s.changePct)}；换手率: ${pct(s.turnover)}`)
@@ -200,13 +240,15 @@ function technicalCard(stock: StockData): string {
   const s = t.summary
   parts.push('## 技术摘要')
   parts.push(`- 最新交易日: ${s.lastDate}`)
-  parts.push(`- 最新收盘价: ${num(s.lastClose)} 元`)
+  parts.push(`- 最新收盘价: ${num(s.lastClose)} ${unitOf(stock.code)}`)
   parts.push(`- 近 5 日涨跌幅: ${signedPct(s.changePct5d)}`)
   parts.push(`- 近 20 日涨跌幅: ${signedPct(s.changePct20d)}`)
   parts.push(`- MA5: ${num(s.ma5)}；MA20: ${num(s.ma20)}；MA60: ${num(s.ma60)}`)
   parts.push(`- RSI14: ${num(s.rsi14)}`)
   parts.push(`- MACD Diff: ${num(s.macdDiff, 3)}；DEA: ${num(s.macdDea, 3)}；柱: ${num(s.macdHist, 3)}`)
-  parts.push(`- 最新成交量: ${num(s.latestVolume, 0)} 手；5 日均量: ${num(s.volumeMa5, 0)}；20 日均量: ${num(s.volumeMa20, 0)}`)
+  // 成交量单位随市场：东财 A 股日线是「手」，港股是「股」。标错单位会让量能判断差 100 倍。
+  const volumeUnit = isHkCode(stock.code) ? '股' : '手'
+  parts.push(`- 最新成交量: ${num(s.latestVolume, 0)} ${volumeUnit}；5 日均量: ${num(s.volumeMa5, 0)}；20 日均量: ${num(s.volumeMa20, 0)}`)
   parts.push(`- 量能 / 20 日均量: ${num(s.volumeRatioVs20d)}`)
   parts.push(`- 趋势判断: ${s.trend}`)
   parts.push('')
