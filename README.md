@@ -159,7 +159,7 @@ npm test        # 冒烟 16 项 + 宿主契约 4 项
 npm run release -- patch --note "一句话说明"   # 发版：升版本 → 构建 → 测试 → 提交 → 推送 → npm publish
 ```
 
-发版脚本 `scripts/release.mjs`：版本号只认 `package.json` 一处（`package-lock` 与 `dist` 横幅由工具/构建同步），README 里写死版本号会被脚本拦下。它依次做：工作区干净与分支检查 → npm 登录与目标版本占用检查 → `npm version --no-git-tag-version` → 构建 → 测试 → 提交 `chore(发布): x（说明）` → 推送 → `npm publish`。支持 `--dry-run`（只看计划）、`--no-push`、`--no-publish`，版本参数可给 `patch` / `minor` / `major` 或显式 `x.y.z`。
+发版脚本 `scripts/release.mjs`：版本号只认 `package.json` 一处（`package-lock` 与 `dist` 横幅由工具/构建同步），README 里写死版本号会被脚本拦下。它依次做：工作区干净与分支检查 → npm 登录与目标版本占用检查 → `npm version --no-git-tag-version` → 构建 → 测试 → 提交 `chore(发布): x（说明）` → 推送 → `npm publish`。支持 `--dry-run`（只看计划）、`--no-push`、`--no-publish`、`--otp <code>`（2FA 验证码）与 `--publish-only`（只发布当前版本，用于 2FA 失败后重跑）；版本参数可给 `patch` / `minor` / `major` 或显式 `x.y.z`。
 
 本地起一个专用 profile 调试（不碰日常用的 desktop）：
 

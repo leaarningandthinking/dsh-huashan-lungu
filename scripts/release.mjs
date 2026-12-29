@@ -133,13 +133,17 @@ if (!dryRun) {
 console.log(`\n${PKG_NAME}  ${currentVersion} → ${nextVersion}`)
 if (dryRun) {
   console.log('（dry-run：只打印计划，不改文件、不提交、不发布）')
-  console.log('  1. npm version ' + nextVersion + ' --no-git-tag-version')
-  console.log('  2. npm run build')
-  console.log('  3. npm test')
-  console.log('  4. 检查 README 没有写死版本号')
-  console.log('  5. git commit -m "' + commitMessage(nextVersion, note) + '"')
-  if (push) console.log('  6. git push origin main')
-  if (publish) console.log('  7. npm publish')
+  if (publishOnly) {
+    console.log('  1. npm publish（仅发布 package.json 当前版本 ' + nextVersion + '）')
+  } else {
+    console.log('  1. npm version ' + nextVersion + ' --no-git-tag-version')
+    console.log('  2. npm run build')
+    console.log('  3. npm test')
+    console.log('  4. 检查 README 没有写死版本号')
+    console.log('  5. git commit -m "' + commitMessage(nextVersion, note) + '"')
+    if (push) console.log('  6. git push origin main')
+    if (publish) console.log('  7. npm publish')
+  }
   process.exit(0)
 }
 
