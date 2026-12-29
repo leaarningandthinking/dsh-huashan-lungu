@@ -47,10 +47,11 @@ dsh plugin --profile <profile> add /path/to/项目目录
 **三、从 npm 装**（最省事，不用 clone）：
 
 ```bash
-dsh plugin --profile <profile> add dsh-huashan-lungu@0.1.6
+# 版本号只在 package.json 一处维护，文档里不写死：直接取 npm 上最新版
+dsh plugin --profile <profile> add dsh-huashan-lungu@$(npm view dsh-huashan-lungu version)
 ```
 
-包名 `dsh-huashan-lungu`，包里已带 `dist` 产物与 `assets/masters.md`，装完即用，不需要在本机跑构建。建议**带上版本号**：新包首发时 registry 里会留一个 `0.0.0-stage` 的空占位，不带版本号一旦命中本地缓存，可能装到那个空壳。
+包名 `dsh-huashan-lungu`，包里已带 `dist` 产物与 `assets/masters.md`，装完即用，不需要在本机跑构建。建议**带上版本号**（上面的 `@$(npm view …)` 就是在取版本号，也可手动换成指定版本）：新包首发时 registry 里会留一个 `0.0.0-stage` 的空占位，不带版本号一旦命中本地缓存，可能装到那个空壳。
 
 注意 `<profile>` 不能填 `desktop`：日常用的那个 profile 由客户端自己独占管理，命令行会被明确拒绝。装它只有第一条路。
 
@@ -155,7 +156,10 @@ dsh plugin --profile <profile> add dsh-huashan-lungu@0.1.6
 ```bash
 npm run build   # 宿主 dist/index.js + 客户端 dist/client.js
 npm test        # 冒烟 16 项 + 宿主契约 4 项
+npm run release -- patch --note "一句话说明"   # 发版：升版本 → 构建 → 测试 → 提交 → 推送 → npm publish
 ```
+
+发版脚本 `scripts/release.mjs`：版本号只认 `package.json` 一处（`package-lock` 与 `dist` 横幅由工具/构建同步），README 里写死版本号会被脚本拦下。它依次做：工作区干净与分支检查 → npm 登录与目标版本占用检查 → `npm version --no-git-tag-version` → 构建 → 测试 → 提交 `chore(发布): x（说明）` → 推送 → `npm publish`。支持 `--dry-run`（只看计划）、`--no-push`、`--no-publish`，版本参数可给 `patch` / `minor` / `major` 或显式 `x.y.z`。
 
 本地起一个专用 profile 调试（不碰日常用的 desktop）：
 
