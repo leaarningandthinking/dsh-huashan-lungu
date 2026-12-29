@@ -546,9 +546,13 @@ export function buildTechnical(code: string, bars: Bar[], days: number): Technic
   const ma60 = movingAverage(closes, 60)
 
   const tailStart = Math.max(0, bars.length - days)
-  const tailDates = bars.slice(tailStart).map(bar => bar.date)
-  const tailCloses = closes.slice(tailStart)
-  const tailVolumes = volumes.slice(tailStart)
+  const tailBars = bars.slice(tailStart)
+  const tailDates = tailBars.map(bar => bar.date)
+  const tailCloses = tailBars.map(bar => bar.close)
+  const tailVolumes = tailBars.map(bar => bar.volume)
+  const tailOpens = tailBars.map(bar => bar.open)
+  const tailHighs = tailBars.map(bar => bar.high)
+  const tailLows = tailBars.map(bar => bar.low)
 
   const last = bars.length - 1
   const lastBar = bars[last]!
@@ -575,6 +579,9 @@ export function buildTechnical(code: string, bars: Bar[], days: number): Technic
       date: tailDates,
       close: tailCloses,
       volume: tailVolumes,
+      open: tailOpens,
+      high: tailHighs,
+      low: tailLows,
     },
   }
 }

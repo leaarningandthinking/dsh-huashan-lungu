@@ -62,6 +62,13 @@ export interface Technical {
     date: string[]
     close: number[]
     volume: Array<number | null>
+    /**
+     * 开 / 高 / 低（与 close 等长）。只有部分数据源提供；不提供时缺省，
+     * 消费方必须自己区分「没有」和「有值」，不能拿 close 冒充开盘价。
+     */
+    open?: Array<number | null>
+    high?: Array<number | null>
+    low?: Array<number | null>
   }
 }
 

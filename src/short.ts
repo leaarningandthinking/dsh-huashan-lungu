@@ -22,10 +22,66 @@ export interface ShortLevel {
   from: '均线' | '区间' | '整数关口'
 }
 
+/** 区间带性质：成员同向则为支撑/压力；跨现价（同时含支撑与压力）或混入参考位时记为争夺区。 */
+export type ZoneKind = ShortLevel['kind'] | 'contested'
+
+/**
+ * 关键价位区间带：把图上已经贴成一条线的相邻价位（相距 ≤ 现价 0.8%）收成一条带。
+ * 单个价位也表达为 low === high 的带，前端只认 zones 一种结构，不再分两套。
+ */
+export interface ShortZone {
+  low: number
+  high: number
+  kind: ZoneKind
+  /** 单价位 = 原价位名称；合并 = 成员名称用 · 连接 */
+  label: string
+  /** 合并说明（含带宽）；单价位为 null */
+  note: string | null
+  /** 原始价位（按 value 降序），用于列表与复核 */
+  members: ShortLevel[]
+}
+
+/** 某个图表窗口下的合并结果与口径（前端切窗口时按实际显示根数取对应这一份）。 */
+export interface ShortZoneSet {
+  /** 实际参与计算振幅的交易日数 */
+  window: number
+  /** 窗口振幅（原币值）：窗口最高 − 最低，口径与画图一致 */
+  amplitude: number
+  /** 振幅占现价比例 % */
+  amplitudePct: number
+  /** 相邻价位合并间距上限占现价比例 %（= 振幅 × 5%） */
+  gapPct: number
+  /** 整条带宽度上限占现价比例 %（= 振幅 × 15%） */
+  spanPct: number
+  zones: ShortZone[]
+}
+
 export interface ShortPlanItem {
   when: string
   then: string
   tone: Tone
+}
+
+/** 一根 K 线：OHLC 缺失的位置为 null；均线按收盘价序列计算，不足窗口为 null。 */
+export interface KlineBar {
+  date: string
+  open: number | null
+  high: number | null
+  low: number | null
+  close: number
+  volume: number | null
+  ma5: number | null
+  ma20: number | null
+  ma60: number | null
+}
+
+export interface ShortKline {
+  /** ohlc = 有完整开高低，可画蜡烛；close = 只有收盘价，退化为折线 */
+  mode: 'ohlc' | 'close'
+  /** 最多 120 根，按时间升序 */
+  bars: KlineBar[]
+  /** 降级原因说明；正常为 null */
+  note: string | null
 }
 
 export interface ShortReport {
@@ -40,6 +96,12 @@ export interface ShortReport {
   momentum: { rsi14: number | null; rsiLabel: string; macdLabel: string; macdDiff: number | null; macdDea: number | null; macdHist: number | null; chg5: number | null; chg20: number | null; detail: string }
   volume: { available: boolean; ratio: number | null; ma20: number | null; label: string; note: string }
   levels: ShortLevel[]
+  /** 合并相近价位后的区间带（默认窗口 = 近 60 日或全部可用；没有价位时为空数组） */
+  zones: ShortZone[]
+  /** 各图表窗口（30 / 60 / 120 日，键为实际根数）的区间带与阈值口径；数据不足则缺键 */
+  zoneSets: Record<string, ShortZoneSet>
+  /** 日 K 数据（给面板画图用）；日线为空时为 null */
+  kline: ShortKline | null
   plan: ShortPlanItem[]
   warnings: string[]
   sources: Record<string, string>
@@ -208,6 +270,193 @@ function buildLevels(summary: Technical['summary'], stage: { high: number | null
     .sort((a, b) => b.value - a.value)
 }
 
+/**
+ * 相近价位合并成区间带。
+ *
+ * 为什么不逐个画：图上的纵向坐标是按「当前窗口的振幅」缩放的，两个价位离得近不近
+ * 不取决于占现价的百分比，而取决于在这张图上它们隔了几像素。所以阈值挂在窗口振幅上：
+ *   · 相邻价位间距 ≤ 窗口振幅的 5% → 并入同一条带（不同窗口、不同波动率的票，图上间距稳定在 ~9px）
+ *   · 链式并入后整条带宽度 ≤ 窗口振幅的 15% → 防止一串相邻价位滚成一个大区间
+ * 低波动窗口阈值自动收紧、高波动窗口自动放宽；没有可用振幅时退回占现价 0.8% / 2% 的保守口径。
+ */
+const ZONE_WINDOWS = [30, 60, 120]
+const ZONE_GAP_RATIO = 0.05
+const ZONE_SPAN_RATIO = 0.15
+const DEFAULT_ZONE_WINDOW = 60
+const FALLBACK_GAP_PCT = 0.008
+const FALLBACK_SPAN_PCT = 0.02
+
+export function buildZones(levels: ShortLevel[], ref: number | null, amplitude: number | null): ShortZone[] {
+  if (levels.length === 0) return []
+  const base = ref !== null && ref > 0 ? ref : levels[0]!.value
+  const amp = amplitude !== null && Number.isFinite(amplitude) && amplitude > 0 ? amplitude : null
+  const gapMax = amp !== null ? amp * ZONE_GAP_RATIO : base * FALLBACK_GAP_PCT
+  const spanMax = amp !== null ? amp * ZONE_SPAN_RATIO : base * FALLBACK_SPAN_PCT
+
+  const groups: ShortLevel[][] = []
+  for (const level of levels) { // 入参已按 value 降序
+    const last = groups[groups.length - 1]
+    if (last) {
+      const prev = last[last.length - 1]!
+      if (prev.value - level.value <= gapMax && last[0]!.value - level.value <= spanMax) {
+        last.push(level)
+        continue
+      }
+    }
+    groups.push([level])
+  }
+
+  return groups.map(group => {
+    const high = group[0]!.value
+    const low = group[group.length - 1]!.value
+    const kinds = new Set(group.map(item => item.kind))
+    const kind: ZoneKind = kinds.size === 1 ? group[0]!.kind : 'contested'
+    if (group.length === 1) {
+      const only = group[0]!
+      return { low, high, kind, label: only.label, note: null, members: group }
+    }
+    const widthPct = round(((high - low) / base) * 100, 2)
+    return {
+      low,
+      high,
+      kind,
+      label: group.map(item => item.label).join(' · '),
+      note: `${group.length} 个价位相近合并 · 带宽 ${widthPct}%`,
+      members: group,
+    }
+  })
+}
+
+/** 窗口振幅：与画图同口径——窗口内每根都有高/低就用高/低，否则整段退回收盘价。 */
+function windowRange(series: Technical['series'], window: number): { high: number; low: number } | null {
+  const n = series.close.length
+  const count = Math.min(window, n)
+  if (count < 2) return null
+  const start = n - count
+  const highs = series.high ?? []
+  const lows = series.low ?? []
+  let useOhlc = highs.length >= n && lows.length >= n
+  if (useOhlc) {
+    for (let i = start; i < n; i += 1) {
+      const hi = highs[i]
+      const lo = lows[i]
+      if (typeof hi !== 'number' || typeof lo !== 'number' || !Number.isFinite(hi) || !Number.isFinite(lo) || hi <= 0 || lo <= 0) {
+        useOhlc = false
+        break
+      }
+    }
+  }
+  let high = -Infinity
+  let low = Infinity
+  for (let i = start; i < n; i += 1) {
+    const hi = useOhlc ? highs[i]! : series.close[i]!
+    const lo = useOhlc ? lows[i]! : series.close[i]!
+    if (hi > high) high = hi
+    if (lo < low) low = lo
+  }
+  return Number.isFinite(high) && Number.isFinite(low) ? { high, low } : null
+}
+
+/**
+ * 按图表窗口分别算区间带：窗格切到 30 / 60 / 120 日时，振幅变了，合并阈值跟着变。
+ * 键是实际参与计算的天数（数据不足 120 根时就是全部可用根数），前端按当前显示的根数取。
+ */
+function buildZoneSets(levels: ShortLevel[], series: Technical['series'], ref: number | null): { zones: ShortZone[]; zoneSets: Record<string, ShortZoneSet> } {
+  const base = ref !== null && ref > 0 ? ref : levels[0]?.value ?? 0
+  const n = series.close.length
+  const sets: Record<string, ShortZoneSet> = {}
+  for (const option of ZONE_WINDOWS) {
+    const window = Math.min(option, n)
+    if (window < 2 || sets[String(window)]) continue // 去重：数据不足时多个选项会落到同一个实际窗口
+    const range = windowRange(series, window)
+    const amplitude = range ? range.high - range.low : null
+    if (amplitude === null || !(amplitude > 0)) continue
+    sets[String(window)] = {
+      window,
+      amplitude: round(amplitude),
+      amplitudePct: round((amplitude / base) * 100, 2),
+      gapPct: round((amplitude * ZONE_GAP_RATIO / base) * 100, 2),
+      spanPct: round((amplitude * ZONE_SPAN_RATIO / base) * 100, 2),
+      zones: buildZones(levels, ref, amplitude),
+    }
+  }
+  const keys = Object.keys(sets)
+  const preferred = sets[String(Math.min(DEFAULT_ZONE_WINDOW, n))] ?? (keys.length > 0 ? sets[keys[keys.length - 1]] : undefined)
+  const zones = preferred ? preferred.zones : buildZones(levels, ref, null)
+  return { zones, zoneSets: sets }
+}
+
+/** 最多带出的日 K 根数：够 120 日窗口切换，又不至于把落盘记录撑大。 */
+const KLINE_BARS = 120
+
+function meanOf(closes: number[], end: number, window: number): number | null {
+  if (end + 1 < window) return null
+  let sum = 0
+  for (let i = end - window + 1; i <= end; i += 1) {
+    const value = closes[i]
+    if (typeof value !== 'number' || !Number.isFinite(value)) return null
+    sum += value
+  }
+  return sum / window
+}
+
+/**
+ * 从日线序列裁出画图用的 K 线。
+ *
+ * 口径纪律：只有窗口内**每一根**都带开/高/低时才按蜡烛画；
+ * 缺任何一根就整段退回收盘价折线并写明原因——不拿 close 冒充开盘价去拼蜡烛。
+ */
+function buildKline(series: Technical['series']): ShortKline | null {
+  const closes = series.close
+  const n = closes.length
+  if (n === 0) return null
+  const opens = series.open ?? []
+  const highs = series.high ?? []
+  const lows = series.low ?? []
+  const start = Math.max(0, n - KLINE_BARS)
+
+  let ohlc = opens.length >= n && highs.length >= n && lows.length >= n
+  if (ohlc) {
+    for (let i = start; i < n; i += 1) {
+      const o = opens[i]
+      const h = highs[i]
+      const l = lows[i]
+      if (typeof o !== 'number' || typeof h !== 'number' || typeof l !== 'number'
+        || !Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || o <= 0 || h <= 0 || l <= 0) {
+        ohlc = false
+        break
+      }
+    }
+  }
+
+  const digits = 3
+  const bars: KlineBar[] = []
+  for (let i = start; i < n; i += 1) {
+    const close = closes[i]!
+    const volume = series.volume[i]
+    const ma5 = meanOf(closes, i, 5)
+    const ma20 = meanOf(closes, i, 20)
+    const ma60 = meanOf(closes, i, 60)
+    bars.push({
+      date: series.date[i] ?? '',
+      open: ohlc ? round(opens[i] as number, digits) : null,
+      high: ohlc ? round(highs[i] as number, digits) : null,
+      low: ohlc ? round(lows[i] as number, digits) : null,
+      close: round(close, digits),
+      volume: typeof volume === 'number' && Number.isFinite(volume) ? volume : null,
+      ma5: ma5 === null ? null : round(ma5, digits),
+      ma20: ma20 === null ? null : round(ma20, digits),
+      ma60: ma60 === null ? null : round(ma60, digits),
+    })
+  }
+
+  return {
+    mode: ohlc ? 'ohlc' : 'close',
+    bars,
+    note: ohlc ? null : '该数据源日线不含开/高/低（或部分缺失），K 线按收盘价折线显示',
+  }
+}
+
 function buildPlan(input: {
   trend: ReturnType<typeof judgeTrend>
   stage: ReturnType<typeof judgeStage>
@@ -282,6 +531,9 @@ export function buildShortReport(data: StockData): ShortReport {
       momentum: { rsi14: null, rsiLabel: '无数据', macdLabel: '无数据', macdDiff: null, macdDea: null, macdHist: null, chg5: null, chg20: null, detail: '没有取到日线' },
       volume: { available: false, ratio: null, ma20: null, label: '无数据', note: '没有取到日线' },
       levels: [],
+      zones: [],
+      zoneSets: {},
+      kline: null,
       plan: [],
       warnings: [...warnings, '日线为空：短线诊股需要至少 20 个交易日的收盘价'],
       sources: data.sources ?? {},
@@ -295,7 +547,10 @@ export function buildShortReport(data: StockData): ShortReport {
   const momentum = judgeMomentum(summary)
   const volume = judgeVolume(summary)
   const unit = isHkCode(data.code) ? '港元' : '元'
+  const ref = price ?? summary.lastClose
   const levels = buildLevels(summary, stage, price, unit)
+  const { zones, zoneSets } = buildZoneSets(levels, technical.series, ref)
+  const kline = buildKline(technical.series)
   const plan = buildPlan({ trend, stage, momentum, volume, levels, price })
 
   if (!volume.available && !warnings.some(item => item.includes('量能'))) {
@@ -314,6 +569,9 @@ export function buildShortReport(data: StockData): ShortReport {
     momentum,
     volume,
     levels,
+    zones,
+    zoneSets,
+    kline,
     plan,
     warnings,
     sources: data.sources ?? {},
