@@ -99,7 +99,8 @@ var CSS = `
   /* \u5173\u952E\u4EF7\u4F4D\u8272\u677F\uFF1A\u6BCF\u4E2A\u4EF7\u4F4D\u4E00\u4E2A\u72EC\u7ACB\u989C\u8272\uFF08\u6D45\u8272\u5957\uFF09\uFF1B\u6DF1\u8272\u5728\u4E0B\u65B9\u6574\u4F53\u8986\u76D6 */
   --hl-lv-0:#D1495B; --hl-lv-1:#D97706; --hl-lv-2:#0E9384; --hl-lv-3:#8B5CF6;
   --hl-lv-4:#2563EB; --hl-lv-5:#DB2777; --hl-lv-6:#64748B; --hl-lv-7:#A16207;
-  /* K \u7EBF\u5747\u7EBF\u4E0E\u7F51\u683C */
+  /* K \u7EBF\u5747\u7EBF\u4E0E\u7F51\u683C\uFF1B\u6536\u76D8\u4EF7\u6298\u7EBF\u7528\u4E2D\u6027\u58A8\u8272/\u4EAE\u767D\uFF0C\u4E0E\u4E09\u6761\u5747\u7EBF\uFF08\u5C24\u5176\u84DD\u8272\u7684 MA20\uFF09\u533A\u5206\u5F00 */
+  --hl-close:#1B2430;
   --hl-ma5:#C98A12; --hl-ma20:#2F6FEB; --hl-ma60:#7C7F93;
   --hl-grid:rgba(20,22,26,.07);
   --hl-mark-a:#2C3A45; --hl-mark-b:#43545F; --hl-mark-c:#5E7482;
@@ -121,6 +122,7 @@ html[data-hl-theme="dark"] .hl-root{
   --hl-up:#F28176; --hl-down:#57C48E;
   --hl-lv-0:#FF8A8A; --hl-lv-1:#FFB05C; --hl-lv-2:#4FD1C5; --hl-lv-3:#C4A8FF;
   --hl-lv-4:#7FB2FF; --hl-lv-5:#FF8FC7; --hl-lv-6:#A3B4C8; --hl-lv-7:#E6C15A;
+  --hl-close:#F4F7FB;
   --hl-ma5:#E8B65C; --hl-ma20:#7FA9FF; --hl-ma60:#A9ADC4;
   --hl-grid:rgba(255,255,255,.075);
   --hl-mark-a:#384A56; --hl-mark-b:#4C6070; --hl-mark-c:#6E8493;
@@ -350,6 +352,7 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
 .hl-klegend-item.ma5{color:var(--hl-ma5)}
 .hl-klegend-item.ma20{color:var(--hl-ma20)}
 .hl-klegend-item.ma60{color:var(--hl-ma60)}
+.hl-klegend-item.close{color:var(--hl-close)}
 .hl-klegend-item.ma5 em,.hl-klegend-item.ma20 em,.hl-klegend-item.ma60 em{color:var(--dsw-alias-label-tertiary,#8A929E);font-style:normal;margin-left:3px}
 .hl-kwin{display:inline-flex;gap:1px;padding:2px;border-radius:7px;background:var(--hl-inset);flex:0 0 auto}
 .hl-kwin button{height:20px;padding:0 7px;border:0;border-radius:5px;background:transparent;cursor:pointer;
@@ -368,8 +371,8 @@ html[data-hl-theme="dark"] .hl-tab.on{border-bottom-color:#9FB4C2}
 .hl-k-body-close{stroke:var(--hl-up);fill:var(--hl-up)}
 .hl-k-wick-close{stroke:var(--hl-up);fill:none}
 .hl-k-down-line{stroke:var(--hl-down);fill:none}
-.hl-k-close-line{stroke:var(--hl-lv-4);fill:none;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round}
-.hl-k-close-area{fill:var(--hl-lv-4);opacity:.10}
+.hl-k-close-line{stroke:var(--hl-close);fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.hl-k-close-area{fill:var(--hl-close);opacity:.10}
 .hl-k-ma{fill:none;stroke-width:1.25;stroke-linejoin:round;stroke-linecap:round;opacity:.92}
 .hl-k-ma.ma5{stroke:var(--hl-ma5)}
 .hl-k-ma.ma20{stroke:var(--hl-ma20)}
@@ -2048,6 +2051,7 @@ function KlineChart(props) {
       h(
         "div",
         { className: "hl-klegend" },
+        mode === "close" ? h("span", { key: "lg-close", className: "hl-klegend-item close" }, h("i"), "\u6536\u76D8\u4EF7") : null,
         h("span", { className: "hl-klegend-item ma5" }, h("i"), "MA5"),
         h("span", { className: "hl-klegend-item ma20" }, h("i"), "MA20"),
         h("span", { className: "hl-klegend-item ma60" }, h("i"), "MA60")

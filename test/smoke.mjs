@@ -452,7 +452,7 @@ await check('客户端产物能被加载器展开，并注册两个槽位', asyn
     },
   }
   const reactStub = {
-    createElement: () => null,
+    createElement: (type, props, ...children) => ({ type, props: { ...(props || {}), children } }),
     useState: value => [value, () => {}],
     useEffect: () => {},
     useRef: () => ({ current: null }),
@@ -534,6 +534,56 @@ await check('客户端产物能被加载器展开，并注册两个槽位', asyn
   const legacyPick = module.zonePick({ levels: zoned.levels }, 30)
   assert.equal(legacyPick.meta, null)
   assert.equal(legacyPick.zones.length, 1, '旧记录按 levels 退回')
+
+  // 收盘价折线配色：必须有自己的颜色变量，不能借用均线色/价位色板（此前借用 --hl-lv-4，与 MA20 几乎同色）
+  const cssText = module.CSS
+  assert.ok(/\.hl-k-close-line\{[^}]*stroke:var\(--hl-close\)/.test(cssText), '收盘价折线应使用 --hl-close 而不是价位色板')
+  const themeBlocks = {
+    浅色: /\.hl-root\{([\s\S]*?)\n\}/.exec(cssText),
+    深色: /html\[data-hl-theme="dark"\] \.hl-root\{([\s\S]*?)\n\}/.exec(cssText),
+  }
+  for (const [label, match] of Object.entries(themeBlocks)) {
+    assert.ok(match, `${label}主题令牌块未找到`)
+    const pick = name => {
+      const hit = new RegExp(`${name}:(#[0-9A-Fa-f]{6})`).exec(match[1])
+      return hit ? hit[1].toUpperCase() : null
+    }
+    const closeColor = pick('--hl-close')
+    assert.ok(closeColor, `${label}主题缺少 --hl-close`)
+    for (const ma of ['--hl-ma5', '--hl-ma20', '--hl-ma60']) {
+      assert.notEqual(closeColor, pick(ma), `${label}主题下收盘价折线与 ${ma} 撞色（都用了 ${closeColor}）`)
+    }
+  }
+
+  // 折线模式图例要写明「收盘价」，否则只看颜色分不清哪条是收盘价
+  const legendBars = []
+  for (let i = 0; i < 40; i += 1) {
+    const c = 100 + Math.sin(i / 3) * 3 + i * 0.1
+    legendBars.push({ date: `2026-10-${String((i % 28) + 1).padStart(2, '0')}`, close: c, ma5: c, ma20: c - 0.2, ma60: c - 0.4, volume: null })
+  }
+  const tree = module.KlineChart({ kline: { mode: 'close', bars: legendBars, note: '退化' }, zones: [], levels: [], code: '600519', price: 104, win: 30 })
+  const legends = []
+  const walk = node => {
+    if (Array.isArray(node)) { node.forEach(walk); return }
+    if (!node || typeof node !== 'object') return
+    const cls = node.props && typeof node.props.className === 'string' ? node.props.className : ''
+    if (cls.split(/\s+/).includes('hl-klegend-item')) {
+      const flat = []
+      const text = child => {
+        if (Array.isArray(child)) { child.forEach(text); return }
+        if (typeof child === 'string') { flat.push(child); return }
+        if (child && typeof child === 'object') text(child.props && child.props.children)
+      }
+      text(node.props.children)
+      legends.push({ cls, text: flat.join('') })
+    }
+    walk(node.props && node.props.children)
+  }
+  walk(tree)
+  assert.deepEqual(legends.map(item => item.text), ['收盘价', 'MA5', 'MA20', 'MA60'], '折线模式图例应包含收盘价 + 三条均线')
+  assert.ok(legends[0].cls.includes('close'), '收盘价图例应带 close 类以取 --hl-close 颜色')
+  const candleTree = module.KlineChart({ kline: { mode: 'ohlc', bars: legendBars.map(b => ({ ...b, open: b.close, high: b.close + 0.5, low: b.close - 0.5 })) }, zones: [], levels: [], code: '600519', price: 104, win: 30 })
+  assert.ok(!JSON.stringify(candleTree).includes('hl-klegend-item close'), '蜡烛模式不应出现收盘价折线图例')
 
   // 示例股票池：数量与代码格式。写错一位会让 placeholder 变成「查无此股」。
   assert.equal(module.A50.length, 50, `A50 示例池应有 50 只，实际 ${module.A50.length}`)
