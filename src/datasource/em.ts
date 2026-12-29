@@ -439,10 +439,15 @@ export class EmProvider implements Provider {
       const name = str(row.Name)
       const market = str(row.SecurityTypeName) || str(row.Classify)
       const type = str(row.SecurityType)
-      // A 股维持原来的 6 位口径；港股只收正股（SecurityType=19），
-      // 否则搜「腾讯」会混进窝轮/牛熊证（也是 5 位、市场名同样写港股）。
+      const typeUs = str(row.TypeUS)
+      // 港股不能按 SecurityType 认正股：实测 00700 / 03690 是 19，
+      // 而 09992 泡泡玛特、09988 阿里巴巴-W、80700 腾讯-R 是 6；
+      // 窝轮（如 13002）同样标 6，只认 19 会把 09992 这类正股全部筛掉。
+      // 真正能区分的是 TypeUS：正股 = 3，窝轮 = 6，牛熊证 = 5，ETF/REIT = 1。
+      // 保留 type=19 作为兜底，避免字段缺失时退化成空。
       const isAShare = /^\d{6}$/.test(code)
-      const isHkStock = /^\d{5}$/.test(code) && market === '港股' && type === '19'
+      const isHkStock = /^\d{5}$/.test(code) && market === '港股'
+        && (typeUs === '3' || (typeUs === '' && type === '19'))
       if (!isAShare && !isHkStock) continue
       out.push({ code, name, market })
       if (out.length >= limit) break

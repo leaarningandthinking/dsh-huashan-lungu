@@ -3413,8 +3413,9 @@ var EmProvider = class {
       const name2 = str(row.Name);
       const market = str(row.SecurityTypeName) || str(row.Classify);
       const type = str(row.SecurityType);
+      const typeUs = str(row.TypeUS);
       const isAShare = /^\d{6}$/.test(code);
-      const isHkStock = /^\d{5}$/.test(code) && market === "\u6E2F\u80A1" && type === "19";
+      const isHkStock = /^\d{5}$/.test(code) && market === "\u6E2F\u80A1" && (typeUs === "3" || typeUs === "" && type === "19");
       if (!isAShare && !isHkStock) continue;
       out.push({ code, name: name2, market });
       if (out.length >= limit) break;
