@@ -25,6 +25,8 @@
  *   --dry-run                  只打印计划，不改文件、不提交、不发布
  *   --no-push                  只提交，不推送
  *   --no-publish              提交并推送，但不发 npm
+ *   --otp <code>               发布时透传 npm 2FA 一次性验证码
+ *   --publish-only            只发布 package.json 当前版本（用于 2FA 失败后重跑，不再升版本/提交）
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
@@ -42,11 +44,16 @@ let note = ''
 let dryRun = false
 let push = true
 let publish = true
+let publishOnly = false
+let otp = ''
 for (let i = 0; i < argv.length; i += 1) {
   const arg = argv[i]
   if (arg === '--dry-run') dryRun = true
   else if (arg === '--no-push') push = false
   else if (arg === '--no-publish') publish = false
+  else if (arg === '--publish-only') publishOnly = true
+  else if (arg === '--otp') { otp = argv[i + 1] ?? ''; i += 1 }
+  else if (arg.startsWith('--otp=')) otp = arg.slice('--otp='.length)
   else if (arg === '--note') { note = argv[i + 1] ?? ''; i += 1 }
   else if (arg.startsWith('--note=')) note = arg.slice('--note='.length)
   else if (arg.startsWith('-')) fail(`未知参数：${arg}`)
@@ -68,7 +75,8 @@ function run(cmd, args, capture = false) {
   } catch (error) {
     const detail = capture ? String(error.stderr || error.stdout || '').trim() : ''
     if (capture && detail) console.error(detail)
-    fail(`${cmd} ${args.join(' ')} 失败`)
+    const shown = args.map((a, i) => (i > 0 && args[i - 1] === '--otp' ? '***' : a)).join(' ')
+    fail(`${cmd} ${shown} 失败${cmd === 'npm' && args[0] === 'publish' ? '\n  若提示 EOTP / 2FA，取一次性验证码后重跑：npm run release -- --publish-only --otp=<code>' : ''}`)
   }
 }
 
@@ -93,15 +101,17 @@ function bump(version, step) {
 }
 
 // ── 前置检查 ──────────────────────────────────────────────────────────────
-const branch = tryRun('git', ['rev-parse', '--abbrev-ref', 'HEAD']).out
-if (branch !== 'main') fail(`当前分支是 ${branch}，发布只在 main 上进行`)
+if (!publishOnly) {
+  const branch = tryRun('git', ['rev-parse', '--abbrev-ref', 'HEAD']).out
+  if (branch !== 'main') fail(`当前分支是 ${branch}，发布只在 main 上进行`)
 
-const dirty = tryRun('git', ['status', '--porcelain']).out
-if (dirty) fail(`工作区有未提交改动，先提交或还原再发版：\n${dirty}`)
+  const dirty = tryRun('git', ['status', '--porcelain']).out
+  if (dirty) fail(`工作区有未提交改动，先提交或还原再发版：\n${dirty}`)
+}
 
 const currentVersion = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8')).version
-const nextVersion = bump(currentVersion, kind)
-if (nextVersion === currentVersion) fail(`目标版本与当前版本相同：${currentVersion}`)
+const nextVersion = publishOnly ? currentVersion : bump(currentVersion, kind)
+if (!publishOnly && nextVersion === currentVersion) fail(`目标版本与当前版本相同：${currentVersion}`)
 
 if (!dryRun) {
   if (publish) {
@@ -138,30 +148,34 @@ function commitMessage(version, text) {
 }
 
 // ── 执行 ──────────────────────────────────────────────────────────────────
-run('npm', ['version', nextVersion, '--no-git-tag-version'])
-run('npm', ['run', 'build'])
-run('npm', ['test'])
+if (!publishOnly) {
+  run('npm', ['version', nextVersion, '--no-git-tag-version'])
+  run('npm', ['run', 'build'])
+  run('npm', ['test'])
 
-// 防漂移：文档里写死 `包名@x.y.z` 会让 README 与 package.json 各说各话，直接拦住
-const readme = await readFile(join(ROOT, 'README.md'), 'utf8')
-const pinned = readme.match(new RegExp(`${PKG_NAME}@\\d+\\.\\d+\\.\\d+`, 'g'))
-if (pinned) {
-  fail(`README.md 里写死了版本号（${pinned.join('、')}）；请改成「先查再装」的写法，版本号只在 package.json 维护`)
-}
+  // 防漂移：文档里写死 `包名@x.y.z` 会让 README 与 package.json 各说各话，直接拦住
+  const readme = await readFile(join(ROOT, 'README.md'), 'utf8')
+  const pinned = readme.match(new RegExp(`${PKG_NAME}@\\d+\\.\\d+\\.\\d+`, 'g'))
+  if (pinned) {
+    fail(`README.md 里写死了版本号（${pinned.join('、')}）；请改成「先查再装」的写法，版本号只在 package.json 维护`)
+  }
 
-run('git', ['add', '-A'])
-const staged = tryRun('git', ['diff', '--cached', '--name-only']).out
-if (!staged) fail('没有可提交的改动（版本号与构建产物都没变？）')
-run('git', ['commit', '-m', commitMessage(nextVersion, note)])
-console.log(`\n✓ 已提交：${commitMessage(nextVersion, note)}`)
+  run('git', ['add', '-A'])
+  const staged = tryRun('git', ['diff', '--cached', '--name-only']).out
+  if (!staged) fail('没有可提交的改动（版本号与构建产物都没变？）')
+  run('git', ['commit', '-m', commitMessage(nextVersion, note)])
+  console.log(`\n✓ 已提交：${commitMessage(nextVersion, note)}`)
 
-if (push) {
-  run('git', ['push', 'origin', 'main'])
-  console.log('✓ 已推送到 origin/main')
+  if (push) {
+    run('git', ['push', 'origin', 'main'])
+    console.log('✓ 已推送到 origin/main')
+  }
 }
 
 if (publish) {
-  run('npm', ['publish'])
+  const args = ['publish']
+  if (otp) args.push('--otp', otp)
+  run('npm', args)
   console.log(`✓ 已发布 ${PKG_NAME}@${nextVersion}`)
 } else {
   console.log('（--no-publish：跳过 npm publish；需要时手动 npm publish）')
