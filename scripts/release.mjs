@@ -76,7 +76,7 @@ function run(cmd, args, capture = false) {
     const detail = capture ? String(error.stderr || error.stdout || '').trim() : ''
     if (capture && detail) console.error(detail)
     const shown = args.map((a, i) => (i > 0 && args[i - 1] === '--otp' ? '***' : a)).join(' ')
-    fail(`${cmd} ${shown} 失败${cmd === 'npm' && args[0] === 'publish' ? '\n  若提示 EOTP / 2FA，取一次性验证码后重跑：npm run release -- --publish-only --otp=<code>' : ''}`)
+    fail(`${cmd} ${shown} 失败${cmd === 'npm' && args[0] === 'publish' ? '\n  若提示 EOTP：该账号在发布环节要求 2FA 授权，需先在 npm 网页端完成授权或配置可发布的 granular token，再重跑 npm run release -- --publish-only' : ''}`)
   }
 }
 
